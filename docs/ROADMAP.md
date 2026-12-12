@@ -7,7 +7,7 @@ The source of truth between Claude Code sessions. Each phase is **one session**:
 4. Run `/handoff` (updates NOTES.md).
 5. `/clear`.
 
-Done so far: Phase 0 (cleanup), Phase 1 (ONNX core, FastAPI, CLI), Phase 2 (repo, CI, ruff) and Phase 3 code (Guarded Object, 41 tests; manual webcam test pending). Roboflow was removed.
+Done so far: Phase 0 (cleanup), Phase 1 (ONNX core, FastAPI, CLI), Phase 2 (repo, CI, ruff) Phase 3 (Guarded Object, 42 tests, manual webcam test passed) and Phase 4 notebooks (Kaggle runs pending). Roboflow was removed.
 
 ---
 
@@ -90,7 +90,14 @@ Rules for every phase:
    - YOLO11n, 100+ epochs, imgsz 640, augmentation.
    - Export ONNX (FP16) and record mAP@0.5, precision and recall per class.
 2. `training/fire_smoke_yolo11n.ipynb`: the same pipeline on D-Fire. This replaces the whole-frame classifier with a detector.
-3. You run both on Kaggle (free GPU, about 30 h/week) and download `best.onnx` + `results.csv`.
+3. You run both on Kaggle (free GPU, about 30 h/week) and download `<name>.zip` (ONNX FP32 + FP16, `best.pt`, `results.csv`, `metrics.json`, plots).
+
+As built:
+- Weapon data is pooled (`train`, `valid`, `export`) and re-split 80/10/10 by source image, so Roboflow's augmented copies don't leak across splits. The local export had no test split and only 13 knife boxes in `train`; knife is still scarce (about 186/22/29 boxes).
+- D-Fire keeps its official test split; 10% of train becomes val. `metrics.json` also records false alarms on background images and on black, grey and white frames.
+- FP16 is converted with `keep_io_types=True`, so input and output stay float32 and `trinetra/yolo.py` needs no change. Both notebooks pass a CPU smoke test (`TRINETRA_SMOKE=1`).
+- The notebooks are generated: edit `training/build_notebooks.py` and rerun it. `tests/test_notebooks.py` fails if they drift.
+- Training stops itself before the 11 h mark, so Kaggle's 12 h limit can't kill it before export.
 
 **Done when:** both notebooks are committed and you have the trained ONNX files plus metrics.
 **Then:** `/clear`. Training runs on Kaggle, so you don't need Claude while it's running.
