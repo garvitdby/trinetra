@@ -1,0 +1,9 @@
+*
+!requirements.txt
+!trinetra/
+!api/
+!config/
+!models/onnx/weapon_yolov5s.onnx
+!models/onnx/fire_smoke_vgg16.onnx
+!models/onnx/accident_cnn.onnx
+**/__pycache__

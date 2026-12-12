@@ -1,0 +1,39 @@
+# TriNetra configuration. Paths are relative to the repo root.
+# Override the models folder with TRINETRA_MODELS_DIR, enable faces with ENABLE_FACES=1.
+
+models_dir: models/onnx
+
+weapon:
+  model: weapon_yolov5s.onnx
+  classes: [gun, heavy-weapon, knife]
+  input_size: 640
+  confidence: 0.4
+  iou: 0.45
+
+fire_smoke:
+  model: fire_smoke_vgg16.onnx
+  classes: [Fire, Neutral, Smoke]
+  input_size: 224
+  alert_classes: [Fire, Smoke]
+  confidence: 0.6
+
+accident:
+  model: accident_cnn.onnx
+  classes: [Accident, Non Accident]
+  input_size: 250
+  alert_classes: [Accident]
+  confidence: 0.6
+
+faces:  # local-only module, never exposed by the public API unless ENABLE_FACES=1
+  detector: face_detection_yunet_2023mar.onnx
+  recognizer: face_recognition_sface_2021dec.onnx
+  gallery_dir: data/known_faces
+  match_threshold: 0.363  # SFace cosine-similarity threshold from OpenCV Zoo
+
+alerts:
+  output_dir: alerts
+  cooldown_seconds: 10
+
+api:
+  max_upload_mb: 5
+  cors_origins: ["https://trinetra.garvitdubey.me", "http://localhost:5173", "http://127.0.0.1:5173"]

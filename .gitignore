@@ -1,0 +1,43 @@
+# Secrets and private session notes
+NOTES.md
+.env
+.env.*
+!.env.example
+
+# Python
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Personal / biometric data and runtime output: never commit
+data/
+static/
+alerts/
+logs/
+results/
+
+# Model weights (host on Hugging Face Hub, not git)
+*.pt
+*.pth
+*.h5
+*.onnx
+*.tflite
+*.caffemodel
+models/yolov5/
+models/age_gender/
+modules/fire_smoke_detection/vgg/
+modules/fire_smoke_detection/resnet/
+
+# Datasets and large media
+weapon-detection-16/
+modules/**/*_dataset/
+*.mp4
+*.avi
+
+# OS junk
+.DS_Store
+__MACOSX/
+Thumbs.db

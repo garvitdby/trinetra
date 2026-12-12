@@ -1,0 +1,145 @@
+# TriNetra roadmap (phase by phase)
+
+The source of truth between Claude Code sessions. Each phase is **one session**:
+1. Start with the phase's prompt.
+2. Build and test.
+3. Commit.
+4. Run `/handoff` (updates NOTES.md).
+5. `/clear`.
+
+Done so far: Phase 0 (cleanup, Gradio removed) and Phase 1 (ONNX core, FastAPI, CLI, 19 tests). Roboflow was removed.
+
+---
+
+## How to use Claude Code efficiently
+| When | Command | Why |
+|---|---|---|
+| Start of every phase | Paste the phase's **start prompt** below | Claude reloads context from files, not from chat history |
+| A phase touches more than 3 files | Shift+Tab into plan mode, or `/spec-plan` | Your global rule: plan first |
+| Mid-phase, context getting long | `/compact` | Keeps the decisions and drops the tool noise. **Don't** `/clear` mid-phase |
+| Phase finished and tests green | `/review`, then `/cust-ship` | Catch bugs and secrets, then build, test and commit |
+| After the commit | `/handoff`, then **`/clear`** | NOTES.md carries state forward, and a fresh context is cheaper and sharper |
+| Deploy phases | `/deploy` | Follows your zero-cost hosting rules |
+
+Rules for every phase:
+- Keep `pytest -q` green.
+- No secrets in code; use env vars.
+- Don't push to `main` without asking.
+- Never commit `data/`, `alerts/` or weights.
+
+---
+
+## Phase 2: Repo, CI and hygiene (about 1 session)
+**Start prompt:** `Read docs/ROADMAP.md and NOTES.md. Do Phase 2.`
+1. Delete the legacy `test/` folder. `tests/` replaces it.
+2. Add `.github/workflows/ci.yml`:
+   - Python 3.12, install `requirements.txt` + `pytest httpx`, run `pytest -q`.
+   - Model tests skip on CI because they're guarded by `needs_models`.
+3. Add `ruff` (lint and format) to dev requirements and fix any findings.
+4. Create a public GitHub repo `trinetra` and make the first commit on a `dev` branch. **Ask before pushing.**
+
+**Done when:** CI is green on GitHub, and `git status` is clean with no weights or data tracked.
+**Then:** `/cust-ship`, `/handoff`, `/clear`
+
+## Phase 3: Guarded Object and intrusion zones (1–2 sessions, no training needed)
+**Start prompt:** `Read docs/ROADMAP.md and NOTES.md. Plan Phase 3 (Guarded Object), then build it.`
+
+**Goal:** replace the deleted ORB "precious object" tracker. It saved an image on every frame, and any person anywhere in the frame triggered it. The new version alerts only on real events near a guarded object, with one snapshot per event.
+
+**Design:**
+- `scripts/export_onnx.py coco`: export a COCO-pretrained YOLO11n to `models/onnx/yolo11n_coco.onnx`, about 10 MB. Needs `ultralytics` (dev-only, AGPL-3.0).
+- `trinetra/detectors/coco.py`: `CocoDetector`, which reuses the YOLO11 output path already in `trinetra/detectors/weapon.py`. Move the shared YOLO decoding into `trinetra/yolo.py`. Filter to `person` plus guardable classes (laptop, backpack, handbag, suitcase, cell phone, bottle, …).
+- `trinetra/zones.py`: `Zone` (polygon, name), point-in-polygon, box overlap ratio. Pure numpy, no model.
+- `trinetra/rules/guarded_object.py`: a per-zone state machine fed with **tracked** detections (`trinetra/tracking.py`). It emits `Event(type, zone, track_ids, ts)`:
+
+  | Event | Fires when |
+  |---|---|
+  | `interaction` | A person box overlaps the guarded object or zone for ≥ `interaction_s` (default 1 s) |
+  | `removed` | The guarded object is absent from the zone for ≥ `missing_s` (default 3 s), after it was seen for ≥ 2 s |
+  | `loitering` | The same person track stays in the zone for ≥ `loiter_s` (default 30 s) |
+  | `intrusion` | A person enters a zone marked `restricted` |
+
+  Debounce with an N-of-M frame vote. Each event type per zone fires once, then rearms after `cooldown_s`.
+- Snapshots: reuse `trinetra/alerts.py` `AlertSink`. Save one annotated JPEG and a JSON with the event, zone and track ids. Snapshots stay on the device.
+- `config/config.yaml`: a `guarded_object:` section (classes, thresholds, cooldown). Zones go in `config/zones.yaml`, using pixel or normalised coordinates.
+- `cli.py`:
+  - `--guard laptop --zone 0.4,0.5,0.7,0.9` to guard an object type inside a box.
+  - `--zones config/zones.yaml`.
+  - Draws zones, track ids and the event banner.
+- Small or unknown objects (like earbuds) fall back to **zone-change mode**: alert when the zone's pixels differ from a reference frame (`cv2.absdiff` plus a threshold) while a person overlaps the zone.
+- The API stays single-image. Guarded Object is stateful, so it runs in the CLI now and in the browser in Phase 6.
+
+**Tests (no model needed):** feed synthetic detection sequences to the state machine.
+- A person overlapping for 0.5 s gives no event; at 1.2 s it gives `interaction`.
+- The object disappearing for 3 s gives `removed`.
+- The cooldown suppresses duplicates.
+- Point-in-polygon edge cases.
+- One model test checks that `CocoDetector` finds a person in a fixture image.
+
+**Done when:**
+- The tests pass.
+- `python cli.py --source 0 --guard laptop --zone ... --show --save-alerts` raises `interaction` and `removed` correctly in a manual webcam test.
+- Exactly one snapshot is saved per event.
+
+**Then:** `/review`, `/cust-ship`, `/handoff`, `/clear`
+
+## Phase 4: Retrain the models on Kaggle (Claude writes it; you run it on Kaggle)
+**Start prompt:** `Read docs/ROADMAP.md and NOTES.md. Do Phase 4: write the Kaggle notebooks.`
+1. `training/weapon_yolo11n.ipynb`:
+   - Weapon dataset (Roboflow Universe zip, CC BY 4.0) uploaded as a private Kaggle dataset.
+   - YOLO11n, 100+ epochs, imgsz 640, augmentation.
+   - Export ONNX (FP16) and record mAP@0.5, precision and recall per class.
+2. `training/fire_smoke_yolo11n.ipynb`: the same pipeline on D-Fire. This replaces the whole-frame classifier with a detector.
+3. You run both on Kaggle (free GPU, about 30 h/week) and download `best.onnx` + `results.csv`.
+
+**Done when:** both notebooks are committed and you have the trained ONNX files plus metrics.
+**Then:** `/clear`. Training runs on Kaggle, so you don't need Claude while it's running.
+
+## Phase 5: Swap in the new models and add an evaluation harness (1 session)
+**Start prompt:** `Read docs/ROADMAP.md and NOTES.md. Do Phase 5. New models are in models/onnx/.`
+1. Point `config.yaml` at the new weapon and fire models. Fire/smoke becomes a detector, reusing `trinetra/yolo.py`.
+2. Keep accident as `experimental` (badge in the API response) or hide it.
+3. `scripts/evaluate.py`: precision and recall per module on held-out images, plus false alerts per minute on clips. Write the results to `docs/metrics.md`.
+4. Update the README metrics table with the measured numbers only.
+5. Publish the ONNX models to a Hugging Face Hub model repo. The Dockerfile downloads them at build time.
+
+**Done when:** `docs/metrics.md` is generated and the tests pass with the new models.
+**Then:** `/cust-ship`, `/handoff`, `/clear`
+
+## Phase 6: Web frontend and deploy (1–2 sessions)
+**Start prompt:** `Read docs/ROADMAP.md and NOTES.md. Plan Phase 6 (frontend + deploy).`
+1. `web/`: a static Vite + TypeScript site.
+   - **Live tab:** webcam with ONNX Runtime Web (WASM/WebGPU) running weapon, fire and Guarded Object in the browser. You draw zones with the mouse. The rules engine is ported to TypeScript and shares its test vectors with the Python tests.
+   - **Upload tab:** calls the HF Space API.
+   - **About tab:** metrics, limitations and privacy.
+2. Deploy the API to a Hugging Face Space (Docker, the existing `Dockerfile`).
+3. Deploy the web app to Cloudflare Workers Static Assets at `trinetra.garvitdubey.me` (`/deploy`, cloudflare-static skill). Models must be ≤ 25 MiB per file, using FP16 or INT8.
+4. Restrict API CORS to the live domain.
+
+**Done when:** the live URL works on mobile and desktop, the webcam demo runs offline after load, and the upload returns results.
+**Then:** `/cust-ship`, `/handoff`, `/clear`
+
+## Phase 7: Alerts and event log (1 session)
+**Start prompt:** `Read docs/ROADMAP.md and NOTES.md. Do Phase 7.`
+1. `trinetra/notify.py`: Telegram bot and ntfy.sh senders. Tokens come from env and are opt-in. Send the snapshot plus a one-line message.
+2. Event log in SQLite locally (`events.db`) and `cli.py events` to list or export events.
+3. Optional: daily summary.
+
+**Done when:** a webcam test event arrives on your phone within about 5 s, and no secrets are in the repo.
+**Then:** `/cust-ship`, `/handoff`, `/clear`
+
+## Phase 8: Portfolio and resume (1 session)
+**Start prompt:** `Read docs/ROADMAP.md, docs/metrics.md and NOTES.md. Do Phase 8.`
+1. A project page on garvitdubey.me with:
+   - a demo GIF and an architecture diagram
+   - the metrics table and a known-limitations box
+   - links to the live demo and GitHub
+2. Resume bullets built **only** from measured numbers in `docs/metrics.md`.
+3. Final pass on the README.
+
+## Later (optional)
+- Video accident and fight detection: temporal model on clips.
+- Fall detection with YOLO-pose.
+- OpenVINO build for your Intel Iris Xe.
+- Multi-camera RTSP.
+- Raspberry Pi edge build.

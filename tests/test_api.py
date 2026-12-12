@@ -1,0 +1,53 @@
+import base64
+
+from fastapi.testclient import TestClient
+
+from api.main import app
+from tests.conftest import FIXTURES, needs_models
+
+client = TestClient(app)
+
+
+def test_health():
+    r = client.get("/health")
+    assert r.status_code == 200 and r.json()["status"] == "ok"
+
+
+def test_modules_excludes_faces():
+    assert "faces" not in client.get("/modules").json()["modules"]
+
+
+def test_unknown_module_404():
+    r = client.post("/detect/faces", files={"file": ("a.jpg", b"x", "image/jpeg")})
+    assert r.status_code == 404
+
+
+def test_bad_image_415():
+    r = client.post("/detect/weapon", files={"file": ("a.jpg", b"not an image", "image/jpeg")})
+    assert r.status_code == 415
+
+
+def test_too_large_413():
+    r = client.post(
+        "/detect/weapon", files={"file": ("a.jpg", b"0" * (5 * 1024 * 1024 + 10), "image/jpeg")}
+    )
+    assert r.status_code == 413
+
+
+@needs_models
+def test_detect_weapon_with_annotation():
+    with open(FIXTURES / "weapon_gun.jpg", "rb") as f:
+        r = client.post(
+            "/detect/weapon?annotate=true", files={"file": ("gun.jpg", f, "image/jpeg")}
+        )
+    body = r.json()
+    assert r.status_code == 200 and body["alert"] is True
+    assert body["detections"][0]["label"] == "gun"
+    assert base64.b64decode(body["annotated_jpeg_base64"])[:2] == b"\xff\xd8"
+
+
+@needs_models
+def test_detect_accident():
+    with open(FIXTURES / "accident.jpg", "rb") as f:
+        r = client.post("/detect/accident", files={"file": ("acc.jpg", f, "image/jpeg")})
+    assert r.status_code == 200 and r.json()["label"] == "Accident"

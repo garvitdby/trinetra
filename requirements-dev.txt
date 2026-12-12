@@ -1,0 +1,13 @@
+﻿# Local dev: runtime + tests + tracking + one-time model export.
+# Install opencv-python (with GUI) instead of headless if you use `cli.py --show`.
+-r requirements.txt
+supervision>=0.25
+pytest>=8
+httpx>=0.27
+ruff>=0.8
+# export / parity only (scripts/export_onnx.py, scripts/check_parity.py)
+tensorflow==2.19.*
+protobuf>=5.28,<6
+onnx==1.17.0
+tf2onnx>=1.16
+torch>=2.2
