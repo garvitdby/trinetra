@@ -7,7 +7,7 @@ The source of truth between Claude Code sessions. Each phase is **one session**:
 4. Run `/handoff` (updates NOTES.md).
 5. `/clear`.
 
-Done so far: Phase 0 (cleanup, Gradio removed) and Phase 1 (ONNX core, FastAPI, CLI, 19 tests). Roboflow was removed.
+Done so far: Phase 0 (cleanup), Phase 1 (ONNX core, FastAPI, CLI), Phase 2 (repo, CI, ruff) and Phase 3 code (Guarded Object, 41 tests; manual webcam test pending). Roboflow was removed.
 
 ---
 
@@ -66,7 +66,7 @@ Rules for every phase:
   - `--guard laptop --zone 0.4,0.5,0.7,0.9` to guard an object type inside a box.
   - `--zones config/zones.yaml`.
   - Draws zones, track ids and the event banner.
-- Small or unknown objects (like earbuds) fall back to **zone-change mode**: alert when the zone's pixels differ from a reference frame (`cv2.absdiff` plus a threshold) while a person overlaps the zone.
+- Small or unknown objects (like earbuds) fall back to **zone-change mode** (`mode: change`): while a person overlaps the zone it is marked touched; when they leave, the zone is compared with a reference frame (`cv2.absdiff` plus a threshold) and a `changed` event fires if it differs. Comparing after the person leaves avoids counting the person's own pixels as a change.
 - The API stays single-image. Guarded Object is stateful, so it runs in the CLI now and in the browser in Phase 6.
 
 **Tests (no model needed):** feed synthetic detection sequences to the state machine.

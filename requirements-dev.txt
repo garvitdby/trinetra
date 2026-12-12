@@ -1,4 +1,4 @@
-﻿# Local dev: runtime + tests + tracking + one-time model export.
+# Local dev: runtime + tests + tracking + one-time model export.
 # Install opencv-python (with GUI) instead of headless if you use `cli.py --show`.
 -r requirements.txt
 supervision>=0.25
@@ -11,3 +11,4 @@ protobuf>=5.28,<6
 onnx==1.17.0
 tf2onnx>=1.16
 torch>=2.2
+ultralytics>=8.3  # COCO YOLO11n export only (AGPL-3.0, never shipped in the runtime)

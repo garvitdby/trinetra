@@ -1,6 +1,6 @@
 """One-time export of the legacy models to ONNX (needs requirements-dev.txt).
 
-Usage: python scripts/export_onnx.py [weapon|fire|accident ...]
+Usage: python scripts/export_onnx.py [weapon|fire|accident|coco ...]
 """
 
 import os
@@ -68,7 +68,24 @@ def export_accident():
     )
 
 
-EXPORTS = {"weapon": export_weapon, "fire": export_fire, "accident": export_accident}
+def export_coco():
+    """COCO-pretrained YOLO11n for Guarded Object (ultralytics is dev-only, AGPL-3.0)."""
+    from ultralytics import YOLO
+
+    weights = ROOT / "models" / "yolo11n.pt"
+    model = YOLO(str(weights) if weights.exists() else "yolo11n.pt")
+    path = model.export(format="onnx", imgsz=640, opset=17, simplify=False, dynamic=False)
+    shutil.move(path, OUT / "yolo11n_coco.onnx")
+    if not weights.exists() and Path("yolo11n.pt").exists():
+        shutil.move("yolo11n.pt", weights)
+
+
+EXPORTS = {
+    "weapon": export_weapon,
+    "fire": export_fire,
+    "accident": export_accident,
+    "coco": export_coco,
+}
 
 if __name__ == "__main__":
     for name in sys.argv[1:] or EXPORTS:
