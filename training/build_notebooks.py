@@ -43,7 +43,7 @@ SETUP_MD = """
 3. Right panel:
    - **Add input**: your dataset.
    - **Accelerator**: *GPU T4 x2* (the notebook uses one GPU).
-   - **Internet**: on. It downloads `ultralytics` and the `yolo11n.pt` start weights. Kaggle asks for phone verification once.
+   - **Internet**: on (Session options). It downloads `ultralytics` and the `yolo11n.pt` start weights. Kaggle asks for phone verification once. An imported notebook starts with Internet **off**: the first cell stops with an error if it is still off.
 4. **Save Version → Save & Run All (Commit)**. It runs in the background (about {hours} h, under Kaggle's 12 h limit), so you can close the tab.
 5. When it finishes, open the version's **Output** tab and download `{name}.zip`. It holds:
    - `{name}.onnx` (FP32) and `{name}_fp16.onnx` (FP16 weights, float32 input and output, so it drops into `trinetra/yolo.py` unchanged)
@@ -52,11 +52,28 @@ SETUP_MD = """
 
 Training stops itself after the last epoch that fits in `TIME_LIMIT_H` (11 h), leaving time for evaluation and export.
 **If a run is killed anyway**, attach the cut-off version's output as an input, set `RESUME` below to its `last.pt` path, and run again.
+
+**If training finished but a later cell failed**, attach that version's output as an input, set `FINISHED_RUN` below to its `runs/{name}` folder, and run again: it skips training (minutes, not hours).
 **Local smoke test** (CPU, a minute or two): `TRINETRA_SMOKE=1 TRINETRA_DATA=<dataset folder> TRINETRA_WORK=<scratch folder>`. It uses 1 epoch, a small image size and every 40th image.
 """
 
 INSTALL = """
+import os
+import socket
+
+if os.environ.get("TRINETRA_SMOKE") != "1":
+    try:
+        socket.create_connection(("pypi.org", 443), timeout=5).close()
+    except OSError as e:
+        raise RuntimeError(
+            "Kaggle Internet is off: right panel → Session options → Internet → On "
+            "(needs a phone-verified account), then Save & Run All again."
+        ) from e
+
 %pip install -q "ultralytics==8.3.127" onnx onnxruntime
+import ultralytics  # stop here if the install failed
+
+print("ultralytics", ultralytics.__version__)
 """
 
 CONFIG = """
@@ -75,6 +92,7 @@ INPUT = Path(os.environ.get("TRINETRA_DATA", "/kaggle/input"))
 WORK = Path(os.environ.get("TRINETRA_WORK", "/kaggle/working"))
 NAME = "{name}"
 RESUME = ""  # e.g. "/kaggle/input/<earlier-version-output>/{name}/last.pt"
+FINISHED_RUN = ""  # skip training: e.g. "/kaggle/input/<earlier-version-output>/runs/{name}"
 
 EPOCHS = 1 if SMOKE else {epochs}
 IMGSZ = 160 if SMOKE else 640  # training size; the ONNX export is always 640
@@ -87,7 +105,10 @@ WORK.mkdir(parents=True, exist_ok=True)
 
 
 def label_of(img: Path) -> Path:
-    return img.parent.parent / "labels" / f"{{img.stem}}.txt"
+    # Same rule as ultralytics: the last "images" folder in the path becomes "labels".
+    parts = list(img.parts)
+    i = len(parts) - 1 - parts[::-1].index("images")
+    return Path(*parts[:i], "labels", *parts[i + 1 : -1], f"{{img.stem}}.txt")
 
 
 def class_ids(img: Path) -> list[int]:
@@ -98,8 +119,11 @@ def class_ids(img: Path) -> list[int]:
 
 
 def images_in(folder: Path) -> list[Path]:
-    d = folder / "images"
-    return sorted(p for p in d.glob("*") if p.suffix.lower() in IMG_EXT) if d.is_dir() else []
+    # Roboflow layout <root>/train/images, or YOLOv8 layout <root>/images/train
+    for d in (folder / "images", folder.parent / "images" / folder.name):
+        if d.is_dir():
+            return sorted(p for p in d.glob("*") if p.suffix.lower() in IMG_EXT)
+    return []
 
 
 def bucket(key: str) -> int:
@@ -186,7 +210,10 @@ def stop_before_limit(trainer):
         print(f"Time limit: stopping after epoch {trainer.epoch + 1} ({elapsed / 3600:.1f} h)")
 
 
-if RESUME:  # continue a killed Kaggle run from its saved last.pt
+if FINISHED_RUN:  # training finished in an earlier version; only evaluate and export
+    shutil.copytree(FINISHED_RUN, run_dir, dirs_exist_ok=True)
+    time_stop["stopped_early"] = None  # unknown
+elif RESUME:  # continue a killed Kaggle run from its saved last.pt
     weights.mkdir(parents=True, exist_ok=True)
     shutil.copy(RESUME, weights / "last.pt")
     if (Path(RESUME).parent / "best.pt").exists():
@@ -277,9 +304,17 @@ extra_metrics = {}
 """
 
 EXPORT = """
+import functools
+import inspect
+
 import onnx
 import onnxruntime as ort
+import torch
 from onnxruntime.transformers.float16 import convert_float_to_float16
+
+# torch>=2.9 defaults to the dynamo exporter (needs onnxscript); ultralytics 8.3.127 expects the classic one.
+if "dynamo" in inspect.signature(torch.onnx.export).parameters:
+    torch.onnx.export = functools.partial(torch.onnx.export, dynamo=False)
 
 OUT = WORK / NAME
 OUT.mkdir(exist_ok=True)
@@ -456,8 +491,14 @@ F_SPLIT = """
 # D-Fire ships train/ and test/ (images + YOLO labels; many images have empty labels on purpose).
 # The official test split stays the test set; 10% of train is carved off for validation.
 # Mirrors with their own data.yaml or a valid/ folder are handled too.
-cands = sorted({p.parent for p in INPUT.rglob("train") if (p / "images").is_dir() and (p / "labels").is_dir()})
-assert cands, f"No train/images + train/labels under {INPUT}: add the D-Fire dataset as an input"
+cands = sorted(
+    {p.parent for p in INPUT.rglob("train") if (p / "images").is_dir() and (p / "labels").is_dir()}
+    | {p.parent.parent for p in INPUT.rglob("images/train") if (p.parent.parent / "labels" / "train").is_dir()}
+)
+if not cands:
+    for d in sorted(x for x in INPUT.rglob("*") if x.is_dir() and len(x.relative_to(INPUT).parts) <= 4):
+        print(d)
+assert cands, f"No train/images + train/labels (or images/train + labels/train) under {INPUT}: folders listed above"
 SRC = cands[0]
 yamls = sorted(SRC.glob("*.yaml"))
 if yamls:
