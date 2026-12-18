@@ -1,6 +1,6 @@
 """Upload the ONNX models to a Hugging Face Hub model repo (needs requirements-dev.txt).
 
-  set HF_TOKEN=hf_...   (a write token; never commit it)
+  Log in first with `huggingface-cli login` (or set HF_TOKEN); never commit the token.
   python -m scripts.publish_models --repo <user>/trinetra-models            # private repo
   python -m scripts.publish_models --repo <user>/trinetra-models --public   # Docker needs public
 
@@ -8,7 +8,6 @@ Rewrites config/models.sha256 (commit it) and prints the commit sha to pin as MO
 """
 
 import argparse
-import os
 import sys
 
 from scripts.fetch_models import ROOT, SUMS, sha256
@@ -61,14 +60,14 @@ def main():
     ap.add_argument("--repo", required=True, help="<hf-user>/<repo-name>")
     ap.add_argument("--public", action="store_true", help="make the repo public (default private)")
     args = ap.parse_args()
-    if not os.getenv("HF_TOKEN"):
-        sys.exit("Set HF_TOKEN (a write token) in the environment first.")
     missing = [f for f in FILES if not (MODELS / f).exists()]
     if missing:
         sys.exit(f"Missing in {MODELS}: {', '.join(missing)}")
 
-    from huggingface_hub import CommitOperationAdd, HfApi
+    from huggingface_hub import CommitOperationAdd, HfApi, get_token
 
+    if not get_token():
+        sys.exit("Not logged in: run `huggingface-cli login` or set HF_TOKEN.")
     digests = {f: sha256(MODELS / f) for f in FILES}
     api = HfApi()
     api.create_repo(args.repo, repo_type="model", private=not args.public, exist_ok=True)

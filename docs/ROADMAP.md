@@ -114,7 +114,7 @@ As built:
 - Config uses `weapon_yolo11n_fp16.onnx` and `fire_smoke_yolo11n_fp16.onnx`. FP16 passed the parity check and runs as fast as FP32 on CPU. Both run through `YoloDetector` (`trinetra/detectors/yolo_detectors.py`); the VGG16 fire classifier is gone.
 - Knife is in `weapon.experimental_classes`: it is returned with `experimental: true` but never sets `alert`. Accident responses carry `experimental: true`.
 - `python -m scripts.evaluate` reads only local data: the weapon test split (`training/splits/weapon_test.txt`), the old fire classifier's image set and clips, the accident test set and three negative clips. `--dfire PATH` adds box-level D-Fire scores. Old vs new weapon models are compared only on test images the old model never trained on.
-- `python -m scripts.publish_models --repo <user>/trinetra-models [--public]` uploads with `HF_TOKEN` from env and rewrites `config/models.sha256`. The Dockerfile runs `scripts/fetch_models.py` (repo from `MODELS_REPO`, version from `MODELS_REV`), which checks each file against `config/models.sha256`. The upload hasn't run yet.
+- `python -m scripts.publish_models --repo <user>/trinetra-models [--public]` uploads with `HF_TOKEN` from env and rewrites `config/models.sha256`. The Dockerfile runs `scripts/fetch_models.py` (repo from `MODELS_REPO`, version from `MODELS_REV`), which checks each file against `config/models.sha256`. Uploaded to huggingface.co/GarvItdby/trinetra-models (public, commit 9a6f238); the Dockerfile pins that commit.
 
 **Done when:** `docs/metrics.md` is generated and the tests pass with the new models.
 **Then:** `/cust-ship`, `/handoff`, `/clear`

@@ -24,7 +24,7 @@ Local (cli.py): webcam / RTSP / video → same core + ByteTrack + alert snapshot
 ```bash
 python -m venv venv && venv\Scripts\activate
 pip install -r requirements-dev.txt
-python -m scripts.fetch_models --repo <hf-user>/trinetra-models   # runtime models, SHA-256 checked
+python -m scripts.fetch_models --repo GarvItdby/trinetra-models   # runtime models, SHA-256 checked
 pytest -q
 python -m scripts.evaluate             # measured metrics → docs/metrics.md (local datasets)
 uvicorn api.main:app --reload          # http://127.0.0.1:8000/docs
@@ -33,7 +33,7 @@ python scripts/export_onnx.py coco     # YOLO11n COCO for Guarded Object
 python cli.py --source 0 --guard laptop --zone 0.4,0.5,0.7,0.9 --show --save-alerts
 python cli.py --source 0 --zones config/zones.yaml --show
 ```
-Docker / HF Space: `docker build --build-arg MODELS_REPO=<hf-user>/trinetra-models -t trinetra . && docker run -p 7860:7860 trinetra` (models are downloaded from the Hugging Face Hub at build time)
+Docker / HF Space: `docker build -t trinetra . && docker run -p 7860:7860 trinetra` (models are downloaded from the Hugging Face Hub at build time)
 
 ## Modules and honest metrics
 Measured with `scripts/evaluate.py` through the deployed ONNX pipeline; full tables and method in [docs/metrics.md](docs/metrics.md). P and R are at the deployed threshold (0.4), IoU ≥ 0.5.
