@@ -7,7 +7,7 @@ The source of truth between Claude Code sessions. Each phase is **one session**:
 4. Run `/handoff` (updates NOTES.md).
 5. `/clear`.
 
-Done so far: Phase 0 (cleanup), Phase 1 (ONNX core, FastAPI, CLI), Phase 2 (repo, CI, ruff) Phase 3 (Guarded Object, 42 tests, manual webcam test passed) and Phase 4 notebooks (Kaggle runs pending). Roboflow was removed.
+Done so far: Phase 0 (cleanup), Phase 1 (ONNX core, FastAPI, CLI), Phase 2 (repo, CI, ruff) Phase 3 (Guarded Object, 42 tests, manual webcam test passed), Phase 4 (both models trained on Kaggle) and Phase 5 (new models swapped in, evaluation harness). Roboflow was removed.
 
 ---
 
@@ -109,6 +109,12 @@ As built:
 3. `scripts/evaluate.py`: precision and recall per module on held-out images, plus false alerts per minute on clips. Write the results to `docs/metrics.md`.
 4. Update the README metrics table with the measured numbers only.
 5. Publish the ONNX models to a Hugging Face Hub model repo. The Dockerfile downloads them at build time.
+
+As built:
+- Config uses `weapon_yolo11n_fp16.onnx` and `fire_smoke_yolo11n_fp16.onnx`. FP16 passed the parity check and runs as fast as FP32 on CPU. Both run through `YoloDetector` (`trinetra/detectors/yolo_detectors.py`); the VGG16 fire classifier is gone.
+- Knife is in `weapon.experimental_classes`: it is returned with `experimental: true` but never sets `alert`. Accident responses carry `experimental: true`.
+- `python -m scripts.evaluate` reads only local data: the weapon test split (`training/splits/weapon_test.txt`), the old fire classifier's image set and clips, the accident test set and three negative clips. `--dfire PATH` adds box-level D-Fire scores. Old vs new weapon models are compared only on test images the old model never trained on.
+- `python -m scripts.publish_models --repo <user>/trinetra-models [--public]` uploads with `HF_TOKEN` from env and rewrites `config/models.sha256`. The Dockerfile runs `scripts/fetch_models.py` (repo from `MODELS_REPO`, version from `MODELS_REV`), which checks each file against `config/models.sha256`. The upload hasn't run yet.
 
 **Done when:** `docs/metrics.md` is generated and the tests pass with the new models.
 **Then:** `/cust-ship`, `/handoff`, `/clear`

@@ -14,7 +14,7 @@ def model_present(section: str, key: str = "model") -> bool:
 
 needs_models = pytest.mark.skipif(
     not all(model_present(s) for s in ("weapon", "fire_smoke", "accident")),
-    reason="ONNX models missing: run scripts/export_onnx.py",
+    reason="ONNX models missing: run scripts/fetch_models.py",
 )
 
 

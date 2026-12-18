@@ -80,10 +80,40 @@ def test_accident_classifier(accident_img):
 
 
 @needs_models
-def test_fire_smoke_outputs_valid_distribution(accident_img):
+def test_accident_is_experimental(accident_img):
+    assert get_detector("accident").predict(accident_img).experimental
+    assert not get_detector("weapon").predict(accident_img).experimental
+
+
+@needs_models
+@pytest.mark.parametrize("color", [0, 127, 255])
+def test_fire_smoke_flat_frames_are_quiet(color):
+    pred = get_detector("fire-smoke").predict(np.full((480, 640, 3), color, np.uint8))
+    assert not pred.detections and not pred.alert
+
+
+@needs_models
+def test_fire_smoke_boxes_are_valid(accident_img):
     pred = get_detector("fire-smoke").predict(accident_img)
-    assert set(pred.scores) == {"Fire", "Neutral", "Smoke"}
-    assert abs(sum(pred.scores.values()) - 1) < 1e-3
+    h, w = accident_img.shape[:2]
+    for d in pred.detections:
+        assert d.label in {"smoke", "fire"} and 0 <= d.box[0] <= d.box[2] <= w
+
+
+def test_experimental_class_never_alerts(monkeypatch):
+    det = get_detector("weapon")
+    knife = Detection("knife", 0.9, (1, 1, 5, 5), experimental=True)
+    gun = Detection("gun", 0.8, (6, 6, 9, 9))
+    img = np.zeros((10, 10, 3), np.uint8)
+    monkeypatch.setattr(det, "raw", lambda bgr, conf=None: [knife])
+    pred = det.predict(img)
+    assert pred.detections == [knife] and not pred.alert
+    monkeypatch.setattr(det, "raw", lambda bgr, conf=None: [knife, gun])
+    assert det.predict(img).alert
+
+
+def test_knife_is_configured_experimental():
+    assert load_config()["weapon"]["experimental_classes"] == ["knife"]
 
 
 def test_faces_recognize_gallery_image(monkeypatch):
@@ -108,3 +138,18 @@ def test_faces_recognize_gallery_image(monkeypatch):
 def test_rejects_non_bgr():
     with pytest.raises(ValueError):
         get_detector("weapon").predict(np.zeros((10, 10), np.uint8))
+
+
+def test_tracker_keeps_experimental_flag():
+    pytest.importorskip("supervision")
+    from trinetra.tracking import Tracker
+
+    tracker = Tracker(fps=10)
+    dets = [
+        Detection("knife", 0.9, (10, 10, 50, 50), experimental=True),
+        Detection("gun", 0.8, (100, 100, 160, 160)),
+    ]
+    for _ in range(3):  # ByteTrack confirms tracks after a few frames
+        out = tracker.update(dets)
+    assert {(d.label, d.experimental) for d in out} == {("knife", True), ("gun", False)}
+    assert all(d.track_id is not None for d in out)

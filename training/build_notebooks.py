@@ -539,7 +539,7 @@ Replaces the whole-frame VGG16 classifier (`fire_smoke_vgg16.onnx`), which label
 D-Fire has over 21,000 images, and thousands of them contain no fire or smoke. Those background images teach the model what not to flag.
 The output layout is `(1, 6, 8400)`, which `trinetra/yolo.py` already decodes. The class order comes from the dataset; check `metrics.json` → `classes`.
 
-**Dataset licence:** confirm the terms in the official repo (github.com/gaiasd/DFireDataset) before Phase 5 lists it in the README. Mirrors disagree (CC0 vs CC BY 4.0).
+**Dataset licence:** D-Fire is CC0 1.0 (official LICENSE, github.com/gaiasd/DFireDataset); its `PublicDataset*` images keep their original providers' terms. Cite Venâncio et al. 2022.
 """
         ),
         md(

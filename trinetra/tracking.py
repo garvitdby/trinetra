@@ -13,20 +13,26 @@ class Tracker:
         self._tracker = sv.ByteTrack(frame_rate=fps)
 
     def update(self, detections: list[Detection]) -> list[Detection]:
-        """Assign persistent track ids. Labels travel with each box, so they can't get misaligned."""
+        """Assign persistent track ids. Label and experimental flag travel with each box as its
+        class id, so they can't get misaligned."""
         if not detections:
             self._tracker.update_with_detections(self._sv.Detections.empty())
             return []
-        labels = sorted({d.label for d in detections})
+        kinds = sorted({(d.label, d.experimental) for d in detections})
         sv_dets = self._sv.Detections(
             xyxy=np.array([d.box for d in detections], dtype=np.float32),
             confidence=np.array([d.score for d in detections], dtype=np.float32),
-            class_id=np.array([labels.index(d.label) for d in detections]),
+            class_id=np.array([kinds.index((d.label, d.experimental)) for d in detections]),
         )
         tracked = self._tracker.update_with_detections(sv_dets)
-        return [
-            Detection(labels[int(c)], round(float(s), 4), tuple(int(v) for v in box), int(t))
-            for box, s, c, t in zip(
-                tracked.xyxy, tracked.confidence, tracked.class_id, tracked.tracker_id, strict=False
+        out = []
+        for box, s, c, t in zip(
+            tracked.xyxy, tracked.confidence, tracked.class_id, tracked.tracker_id, strict=False
+        ):
+            label, experimental = kinds[int(c)]
+            out.append(
+                Detection(
+                    label, round(float(s), 4), tuple(int(v) for v in box), int(t), experimental
+                )
             )
-        ]
+        return out

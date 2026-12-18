@@ -12,3 +12,4 @@ onnx==1.17.0
 tf2onnx>=1.16
 torch>=2.2
 ultralytics>=8.3  # COCO YOLO11n export only (AGPL-3.0, never shipped in the runtime)
+huggingface_hub>=0.25  # scripts/publish_models.py

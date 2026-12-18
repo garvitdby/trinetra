@@ -3,21 +3,24 @@
 
 models_dir: models/onnx
 
+# Detectors: YOLO11n FP16 ONNX (float32 in/out), trained in training/*.ipynb. Metrics: docs/metrics.md
 weapon:
-  model: weapon_yolov5s.onnx
+  model: weapon_yolo11n_fp16.onnx
   classes: [gun, heavy-weapon, knife]
+  experimental_classes: [knife]  # test mAP50 0.12 on 29 boxes: reported, never alerts
   input_size: 640
   confidence: 0.4
   iou: 0.45
 
 fire_smoke:
-  model: fire_smoke_vgg16.onnx
-  classes: [Fire, Neutral, Smoke]
-  input_size: 224
-  alert_classes: [Fire, Smoke]
-  confidence: 0.6
+  model: fire_smoke_yolo11n_fp16.onnx
+  classes: [smoke, fire]
+  input_size: 640
+  confidence: 0.4
+  iou: 0.45
 
-accident:
+accident:  # legacy still-image CNN, not validated on CCTV video
+  experimental: true
   model: accident_cnn.onnx
   classes: [Accident, Non Accident]
   input_size: 250

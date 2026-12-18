@@ -12,8 +12,8 @@ class Detector(ABC):
     name: str
     config_key: str
 
-    def __init__(self):
-        self.cfg = load_config()[self.config_key]
+    def __init__(self, cfg: dict | None = None):
+        self.cfg = cfg if cfg is not None else load_config()[self.config_key]
 
     def model_path(self, key: str = "model") -> str:
         return str(models_dir() / self.cfg[key])
@@ -24,6 +24,7 @@ class Detector(ABC):
             raise ValueError("Expected a BGR image with shape (H, W, 3)")
         t0 = time.perf_counter()
         pred = self._predict(bgr)
+        pred.experimental = bool(self.cfg.get("experimental", False))
         pred.latency_ms = round((time.perf_counter() - t0) * 1000, 1)
         return pred
 

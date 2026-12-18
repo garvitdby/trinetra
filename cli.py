@@ -26,7 +26,7 @@ from trinetra.schemas import Prediction
 from trinetra.zones import box_zone, load_zones
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
-BOX_MODULES = {"weapon", "faces"}  # modules that output boxes (trackable)
+BOX_MODULES = {"weapon", "fire-smoke", "faces"}  # modules that output boxes (trackable)
 BANNER_S = 3.0
 
 

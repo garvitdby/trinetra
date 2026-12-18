@@ -11,7 +11,7 @@ def draw(bgr: np.ndarray, pred: Prediction) -> np.ndarray:
     """Return a copy of the image with boxes or the classifier verdict drawn on it."""
     img = bgr.copy()
     for d in pred.detections:
-        color = ALERT if pred.alert else OK
+        color = ALERT if pred.alert and not d.experimental else OK
         x1, y1, x2, y2 = d.box
         text = f"{d.label} {d.score:.2f}" + (f" #{d.track_id}" if d.track_id is not None else "")
         cv2.rectangle(img, (x1, y1), (x2, y2), color, 2)

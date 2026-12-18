@@ -2,10 +2,10 @@ from functools import cache
 
 from trinetra.config import faces_enabled
 from trinetra.detectors.base import Detector
-from trinetra.detectors.classifiers import AccidentClassifier, FireSmokeClassifier
-from trinetra.detectors.weapon import WeaponDetector
+from trinetra.detectors.classifiers import AccidentClassifier
+from trinetra.detectors.yolo_detectors import FireSmokeDetector, WeaponDetector
 
-PUBLIC = {cls.name: cls for cls in (WeaponDetector, FireSmokeClassifier, AccidentClassifier)}
+PUBLIC = {cls.name: cls for cls in (WeaponDetector, FireSmokeDetector, AccidentClassifier)}
 
 
 def available() -> list[str]:

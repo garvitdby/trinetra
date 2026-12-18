@@ -47,7 +47,18 @@ def test_detect_weapon_with_annotation():
 
 
 @needs_models
-def test_detect_accident():
+def test_detect_accident_is_experimental():
     with open(FIXTURES / "accident.jpg", "rb") as f:
         r = client.post("/detect/accident", files={"file": ("acc.jpg", f, "image/jpeg")})
-    assert r.status_code == 200 and r.json()["label"] == "Accident"
+    body = r.json()
+    assert r.status_code == 200 and body["label"] == "Accident" and body["experimental"] is True
+
+
+@needs_models
+def test_detect_fire_smoke_quiet_on_non_fire_image():
+    """No fire in the gun photo (top fire score ~0.26, threshold 0.4)."""
+    with open(FIXTURES / "weapon_gun.jpg", "rb") as f:
+        r = client.post("/detect/fire-smoke", files={"file": ("gun.jpg", f, "image/jpeg")})
+    body = r.json()
+    assert r.status_code == 200 and body["module"] == "fire-smoke"
+    assert body["detections"] == [] and body["alert"] is False and body["experimental"] is False

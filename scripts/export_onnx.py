@@ -1,6 +1,9 @@
-"""One-time export of the legacy models to ONNX (needs requirements-dev.txt).
+"""Export models that are not trained in training/*.ipynb to ONNX (needs requirements-dev.txt).
 
-Usage: python scripts/export_onnx.py [weapon|fire|accident|coco ...]
+Usage: python scripts/export_onnx.py [accident|coco|weapon-legacy ...]   (default: accident coco)
+
+weapon-legacy is the old YOLOv5s, kept only for the old-vs-new comparison in evaluate.py.
+The YOLO11n weapon and fire/smoke models come from training/ or scripts/fetch_models.py.
 """
 
 import os
@@ -15,7 +18,7 @@ OUT.mkdir(parents=True, exist_ok=True)
 os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
 
 
-def export_weapon():
+def export_weapon_legacy():
     weights = ROOT / "models/yolov5/runs/train/weapon_detector4/weights/best.pt"
     subprocess.run(
         [
@@ -35,20 +38,6 @@ def export_weapon():
         check=True,
     )
     shutil.move(str(weights.with_suffix(".onnx")), OUT / "weapon_yolov5s.onnx")
-
-
-def export_fire():
-    import tensorflow as tf
-    import tf2onnx
-
-    model = tf.keras.models.load_model(
-        ROOT / "modules/fire_smoke_detection/fire_smoke_detector_model.h5", compile=False
-    )
-    spec = (tf.TensorSpec((None, 224, 224, 3), tf.float32, name="input"),)
-    fn = tf.function(lambda x: model(x, training=False))
-    tf2onnx.convert.from_function(
-        fn, input_signature=spec, opset=17, output_path=str(OUT / "fire_smoke_vgg16.onnx")
-    )
 
 
 def export_accident():
@@ -81,14 +70,14 @@ def export_coco():
 
 
 EXPORTS = {
-    "weapon": export_weapon,
-    "fire": export_fire,
     "accident": export_accident,
     "coco": export_coco,
+    "weapon-legacy": export_weapon_legacy,
 }
+DEFAULT = ("accident", "coco")
 
 if __name__ == "__main__":
-    for name in sys.argv[1:] or EXPORTS:
+    for name in sys.argv[1:] or DEFAULT:
         print(f"== exporting {name}")
         EXPORTS[name]()
     print("ONNX models in", OUT)
