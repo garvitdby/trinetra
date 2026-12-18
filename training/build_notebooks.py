@@ -277,9 +277,11 @@ for c, r in {"all": overall, **per_class}.items():
 FIRE_EXTRA = """
 # False alarms on scenes with no fire or smoke: the old classifier called black frames "Fire".
 background = [p for p in splits["test"] if not class_ids(p)]
+# Ultralytics runs a list source as ONE batch (OOM on thousands of images), so feed chunks.
 flagged = sum(
     len(r.boxes) > 0
-    for r in model.predict(background, conf=0.4, imgsz=IMGSZ, device=DEVICE, stream=True, verbose=False)
+    for i in range(0, len(background), 32)
+    for r in model.predict(background[i : i + 32], conf=0.4, imgsz=IMGSZ, device=DEVICE, verbose=False)
 )
 synthetic = {
     "black": np.zeros((480, 640, 3), np.uint8),
