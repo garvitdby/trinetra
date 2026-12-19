@@ -44,3 +44,8 @@ Thumbs.db
 
 # archives (datasets, Kaggle outputs)
 *.zip
+
+# Web app
+web/node_modules/
+web/dist/
+web/public/models/

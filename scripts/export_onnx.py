@@ -1,6 +1,9 @@
 """Export models that are not trained in training/*.ipynb to ONNX (needs requirements-dev.txt).
 
-Usage: python scripts/export_onnx.py [accident|coco|weapon-legacy ...]   (default: accident coco)
+Usage: python -m scripts.export_onnx [accident|coco|coco-fp16|weapon-legacy ...]
+       (default: accident coco coco-fp16)
+
+coco-fp16 converts yolo11n_coco.onnx to FP16 with float32 in/out, for the web app.
 
 weapon-legacy is the old YOLOv5s, kept only for the old-vs-new comparison in evaluate.py.
 The YOLO11n weapon and fire/smoke models come from training/ or scripts/fetch_models.py.
@@ -69,12 +72,25 @@ def export_coco():
         shutil.move("yolo11n.pt", weights)
 
 
+def export_coco_fp16():
+    """FP16 copy of the COCO model (float32 in/out, same conversion as training/*.ipynb)."""
+    import onnx
+    from onnxruntime.transformers.float16 import convert_float_to_float16
+
+    fp32 = OUT / "yolo11n_coco.onnx"
+    if not fp32.exists():
+        export_coco()
+    model = convert_float_to_float16(onnx.load(fp32), keep_io_types=True)
+    onnx.save(model, OUT / "yolo11n_coco_fp16.onnx")
+
+
 EXPORTS = {
     "accident": export_accident,
     "coco": export_coco,
+    "coco-fp16": export_coco_fp16,
     "weapon-legacy": export_weapon_legacy,
 }
-DEFAULT = ("accident", "coco")
+DEFAULT = ("accident", "coco", "coco-fp16")
 
 if __name__ == "__main__":
     for name in sys.argv[1:] or DEFAULT:

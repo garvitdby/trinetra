@@ -19,6 +19,8 @@ FILES = [
     "fire_smoke_yolo11n_fp16.onnx",
     "fire_smoke_yolo11n.onnx",
     "accident_cnn.onnx",
+    "yolo11n_coco_fp16.onnx",
+    "yolo11n_coco.onnx",
 ]
 
 CARD = """---
@@ -37,13 +39,15 @@ limitations before use.
 | `weapon_yolo11n_fp16.onnx` | YOLO11n: gun, heavy-weapon, knife (knife unreliable) | float32 [1,3,640,640] RGB 0..1, letterboxed | [1,7,8400] | AGPL-3.0 |
 | `fire_smoke_yolo11n_fp16.onnx` | YOLO11n: smoke, fire | same | [1,6,8400] | AGPL-3.0 |
 | `*_yolo11n.onnx` | FP32 versions of the above | same | same | AGPL-3.0 |
+| `yolo11n_coco_fp16.onnx` | COCO-pretrained YOLO11n (Ultralytics) for Guarded Object, unchanged weights | same | [1,84,8400] | AGPL-3.0 |
+| `yolo11n_coco.onnx` | FP32 version of the above | same | same | AGPL-3.0 |
 | `accident_cnn.onnx` | Experimental still-image accident classifier (small Keras CNN) | float32 [1,250,250,3] RGB 0..255 | [1,2] | Unknown |
 
 FP16 files keep float32 inputs and outputs. Measured metrics and failure modes are in
 `docs/metrics.md` in the project repository.
 
 ## Licences and credits
-- YOLO11 by Ultralytics (AGPL-3.0); the fine-tuned YOLO11n weights are AGPL-3.0 too.
+- YOLO11 by Ultralytics (AGPL-3.0); the fine-tuned and COCO YOLO11n weights are AGPL-3.0 too.
 - `accident_cnn.onnx` was trained from a public Kaggle notebook on a Kaggle still-image set;
   its licence has not been confirmed, so don't reuse it outside TriNetra.
 - Weapon data: Roboflow Universe weapon-detection-m7qso v16 (CC BY 4.0).

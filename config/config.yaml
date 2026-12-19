@@ -27,8 +27,8 @@ accident:  # legacy still-image CNN, not validated on CCTV video
   alert_classes: [Accident]
   confidence: 0.6
 
-coco:  # COCO YOLO11n for Guarded Object (local CLI). Export: scripts/export_onnx.py coco
-  model: yolo11n_coco.onnx
+coco:  # COCO YOLO11n for Guarded Object (CLI + web). Export: python -m scripts.export_onnx coco coco-fp16
+  model: yolo11n_coco_fp16.onnx  # FP16, float32 in/out; FP32 is yolo11n_coco.onnx
   input_size: 640
   confidence: 0.35
   iou: 0.45

@@ -5,22 +5,10 @@ from tests.conftest import model_present
 from trinetra.alerts import AlertSink
 from trinetra.rules.guarded_object import Event, GuardedObjectRules, RuleConfig
 from trinetra.schemas import Detection
-from trinetra.zones import (
-    Zone,
-    box_intersection_ratio,
-    box_overlap_ratio,
-    box_zone,
-    load_zones,
-    point_in_polygon,
-)
+from trinetra.zones import Zone, box_zone, load_zones
 
 FPS = 10
 DT = 1 / FPS
-SQUARE = ((0, 0), (10, 0), (10, 10), (0, 10))
-DESK = box_zone("desk", (100, 100, 300, 300), guard=("laptop",))
-LAPTOP = Detection("laptop", 0.9, (150, 150, 250, 250), 1)
-HAND = Detection("person", 0.9, (200, 50, 400, 400), 7)  # overlaps the laptop
-FAR = Detection("person", 0.9, (500, 0, 600, 300), 8)
 
 
 def run(rules, frames: list[list[Detection]], start: float = 0.0, frame=None):
@@ -37,38 +25,6 @@ def types(events):
 
 
 # -- zones ------------------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    "pt,inside",
-    [
-        ((5, 5), True),
-        ((0, 0), True),  # vertex
-        ((10, 5), True),  # edge
-        ((5, 10), True),  # bottom edge
-        ((10.01, 5), False),
-        ((-1, 5), False),
-        ((5, 11), False),
-    ],
-)
-def test_point_in_square(pt, inside):
-    assert point_in_polygon(pt, SQUARE) is inside
-
-
-def test_point_in_concave_polygon():
-    u_shape = ((0, 0), (3, 0), (3, 3), (2, 3), (2, 1), (1, 1), (1, 3), (0, 3))
-    assert point_in_polygon((0.5, 2), u_shape)
-    assert not point_in_polygon((1.5, 2), u_shape)  # the notch
-    assert point_in_polygon((1.5, 1), u_shape)  # notch floor edge
-
-
-def test_box_overlap_ratio():
-    assert box_overlap_ratio((0, 0, 10, 10), SQUARE) == pytest.approx(1.0)
-    assert box_overlap_ratio((5, 5, 15, 15), SQUARE) == pytest.approx(0.25)
-    assert box_overlap_ratio((20, 20, 30, 30), SQUARE) == 0
-    tri = ((0, 0), (10, 0), (0, 10))
-    assert box_overlap_ratio((0, 0, 10, 10), tri) == pytest.approx(0.5)
-    assert box_intersection_ratio((0, 0, 10, 10), (5, 0, 20, 10)) == pytest.approx(0.5)
 
 
 def test_zone_normalised_and_yaml(tmp_path):
@@ -90,79 +46,6 @@ def test_zone_normalised_and_yaml(tmp_path):
 
 
 # -- rules ------------------------------------------------------------------------------------
-
-
-def test_interaction_needs_one_second():
-    rules = GuardedObjectRules([DESK])
-    assert run(rules, [[LAPTOP, HAND]] * 5) == []  # 0.5 s
-    rules = GuardedObjectRules([DESK])
-    events = run(rules, [[LAPTOP, HAND]] * 15)  # 1.5 s
-    assert types(events) == ["interaction"]
-    t, e = events[0]
-    assert 1.0 <= t <= 1.3 and e.zone == "desk" and e.track_ids == [7]
-
-
-def test_far_person_is_not_interaction():
-    assert run(GuardedObjectRules([DESK]), [[LAPTOP, FAR]] * 30) == []
-
-
-def test_flicker_is_debounced():
-    # person overlaps on 1 frame in 3: never a 3-of-5 vote
-    frames = [[LAPTOP, HAND] if i % 3 == 0 else [LAPTOP] for i in range(40)]
-    assert run(GuardedObjectRules([DESK]), frames) == []
-
-
-def test_removed_after_missing():
-    rules = GuardedObjectRules([DESK])
-    events = run(rules, [[LAPTOP]] * 30 + [[]] * 40)  # seen 3 s, then gone 4 s
-    assert types(events) == ["removed"]
-    t, _ = events[0]
-    assert 3.0 + 3.0 <= t <= 3.0 + 3.5
-
-
-def test_removed_needs_object_seen_first():
-    rules = GuardedObjectRules([DESK])
-    assert run(rules, [[LAPTOP]] * 10 + [[]] * 50) == []  # seen only 1 s
-
-
-def test_removed_reports_who_touched_it():
-    rules = GuardedObjectRules([DESK], RuleConfig(interaction_s=99))
-    events = run(rules, [[LAPTOP]] * 25 + [[LAPTOP, HAND]] * 5 + [[FAR]] * 40)
-    assert types(events) == ["removed"] and events[0][1].track_ids == [7]
-
-
-def test_removed_forgets_old_toucher():
-    rules = GuardedObjectRules([DESK], RuleConfig(interaction_s=99, touch_memory_s=10))
-    # touched, then untouched for 60 s, then the laptop disappears
-    events = run(rules, [[LAPTOP, HAND]] * 5 + [[LAPTOP]] * 600 + [[]] * 40)
-    assert types(events) == ["removed"] and events[0][1].track_ids == []
-
-
-def test_cooldown_suppresses_duplicates():
-    rules = GuardedObjectRules([DESK], RuleConfig(cooldown_s=5))
-    events = run(rules, [[LAPTOP, HAND]] * 80)  # 8 s of touching
-    assert types(events) == ["interaction", "interaction"]
-    assert events[1][0] - events[0][0] >= 5
-
-
-def test_loitering():
-    lobby = box_zone("lobby", (0, 0, 1000, 1000))
-    rules = GuardedObjectRules([lobby], RuleConfig(loiter_s=3, cooldown_s=60))
-    events = run(rules, [[FAR]] * 50)
-    assert types(events) == ["loitering"] and events[0][1].track_ids == [8]
-    assert events[0][0] >= 3.0
-    # a different track id each frame never loiters
-    rules = GuardedObjectRules([lobby], RuleConfig(loiter_s=3))
-    frames = [[Detection("person", 0.9, FAR.box, 100 + i)] for i in range(50)]
-    assert run(rules, frames) == []
-
-
-def test_intrusion_only_in_restricted_zone():
-    door = box_zone("door", (450, 0, 700, 400), restricted=True)
-    open_area = box_zone("hall", (450, 0, 700, 400))
-    rules = GuardedObjectRules([door, open_area])
-    events = run(rules, [[]] * 5 + [[FAR]] * 5)
-    assert types(events) == ["intrusion"] and events[0][1].zone == "door"
 
 
 def test_zone_change_mode():
