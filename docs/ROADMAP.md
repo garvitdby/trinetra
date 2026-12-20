@@ -141,6 +141,8 @@ As built (6B):
 - Upload tab (`web/src/upload/UploadTab.tsx`): runs one image (≤ 20 MB) through the in-browser weapon and fire/smoke models (its own `Engine` worker) and draws boxes with `live/overlay.ts`. On `tests/fixtures/weapon_gun.jpg` it gives the same result as Python (gun 0.7358, box 165,358,276,458). Accident is not in the public demo.
 - About tab: metric rows in `web/src/about/metrics.ts` are copied from `docs/metrics.md`; `web/test/metrics.test.ts` fails if a row isn't in that file.
 - Cloudflare: `web/wrangler.jsonc` (assets from `dist/`, SPA fallback, custom domain). Deployed 2026-12-20 with `npm run models && npm run build && npx wrangler deploy`; live at https://trinetra.garvitdubey.me with COOP/COEP from `public/_headers`. The largest file is the 14.8 MB WASM.
+- Phone test (user, 2026-12-20, Live tab on the live site): person/object 112–117 ms, weapon and fire/smoke 102–107 ms each per frame.
+- Repo made public on GitHub with an AGPL-3.0 `LICENSE` (Ultralytics is AGPL-3.0); `dev` merged into `main`.
 
 **Done when:** the live URL works on mobile and desktop, the webcam demo runs offline after load, and the upload returns results.
 **Then:** `/cust-ship`, `/handoff`, `/clear`

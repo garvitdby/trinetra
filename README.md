@@ -63,6 +63,7 @@ Warm CPU latency per image (median, i7 laptop, idle): weapon 56 ms, fire/smoke 5
 | People / zones | COCO-pretrained YOLO weights | Bundled with Ultralytics |
 
 ## Credits and licences
+- This project: [AGPL-3.0](LICENSE), because it builds on Ultralytics YOLO (AGPL-3.0).
 - Weapon dataset: [Roboflow weapon-detection v16](https://universe.roboflow.com/yolov7test-u13vc/weapon-detection-m7qso/dataset/16) (CC BY 4.0).
 - Fire/smoke dataset: D-Fire, P. V. A. B. de Venâncio et al., "An automatic fire detection system based on deep convolutional neural networks for low-power, resource-constrained devices", *Neural Computing and Applications*, 2022 ([CC0 1.0](https://github.com/gaiasd/DFireDataset); `PublicDataset*` images keep their providers' terms). Kaggle copy: `sayedgamal99/smoke-fire-detection-yolo`.
 - YOLOv5 and YOLO11 by Ultralytics (AGPL-3.0). A hosted service built on it should keep its source public.

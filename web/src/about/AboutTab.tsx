@@ -51,7 +51,8 @@ export function AboutTab() {
       <ul>
         <li>
           ONNX Runtime Web on the CPU (WebAssembly, 4 threads): about 200 ms per model per frame on the development
-          laptop (Intel i7). The person/object model runs every cycle; weapon and fire/smoke take turns.
+          laptop (Intel i7). On a phone: 112–117 ms for the person/object model and 102–107 ms each for weapon and
+          fire/smoke. The person/object model runs every cycle; weapon and fire/smoke take turns.
         </li>
         <li>No WebGPU: its runtime file is larger than the 25 MiB the static host allows per file.</li>
         <li>
