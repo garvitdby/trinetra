@@ -9,15 +9,16 @@ Browser (web/, Cloudflare Workers Static Assets: trinetra.garvitdubey.me)
   ├─ live webcam → ONNX Runtime Web: weapon, fire/smoke, Guarded Object (frames stay on the device)
   └─ upload → the same in-browser models on one photo (never uploaded)
 Local / self-hosted: trinetra/ core: detectors → Prediction → annotate / alerts
-  ├─ cli.py: webcam / RTSP / video + ByteTrack + Guarded Object + alert snapshots
+  ├─ cli.py: webcam / RTSP / video + ByteTrack + Guarded Object + alert snapshots,
+  │          SQLite event log, opt-in ntfy / Telegram push
   └─ api/main.py (Docker): single-image FastAPI
 ```
 | Path | Role |
 |---|---|
-| `trinetra/` | Inference package: config, ONNX sessions, detectors, tracking, alerts |
+| `trinetra/` | Inference package: config, ONNX sessions, detectors, tracking, alerts, event log (`events.py`), push (`notify.py`) |
 | `trinetra/zones.py`, `trinetra/rules/` | Guarded Object: zones and the event rules (interaction, removed, loitering, intrusion, changed) |
 | `api/main.py` | `GET /health`, `GET /modules`, `POST /detect/{weapon,fire-smoke,accident}?annotate=true` (responses carry `experimental`) |
-| `cli.py` | Local runner for camera, RTSP, video or image |
+| `cli.py` | Local runner for camera, RTSP, video or image; `cli.py events` lists and exports the log |
 | `scripts/` | ONNX export, parity check, face model download, `evaluate.py` (writes `docs/metrics.md`), `publish_models.py` (HF Hub) |
 | `training/` | Kaggle notebooks for the YOLO11n weapon and fire/smoke detectors, weapon test split |
 
@@ -36,6 +37,20 @@ python cli.py --source 0 --zones config/zones.yaml --show
 ```
 Docker (self-hosted API): `docker build -t trinetra . && docker run -p 7860:7860 trinetra` (models are downloaded from the Hugging Face Hub at build time)
 
+## Alerts and event log (CLI)
+- `--save-alerts` saves one annotated JPEG + JSON per event in `alerts/` and logs it to `alerts/events.db` (SQLite; `--no-log` skips it). Detector alerts are limited to one per module every `alerts.cooldown_seconds` (10 s); Guarded Object events have their own cooldown.
+- `--notify` pushes the snapshot plus one line (`REMOVED in desk #3 - 2026-12-20 14:03:11`) to your phone. Sends run on a background thread, so a slow network never stalls the video. Pushes are limited to one per detector module per `notify.cooldown_s` (60 s), so false alerts can't flood the phone (ntfy.sh also limits anonymous senders per day); Guarded Object events keep their own 30 s cooldown. It also works on a single image. It is off unless you configure a channel in env vars or `.env` (copy `.env.example`):
+  - **ntfy**: install the ntfy app, subscribe to a topic, set `NTFY_TOPIC` (optional `NTFY_SERVER`, `NTFY_TOKEN`). Anyone who knows a public ntfy.sh topic name can read it, so use a long random name or your own server with a token.
+  - **Telegram**: create a bot with @BotFather, message it, set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`.
+- A snapshot leaves the device only when you turn on `--notify`. It then goes to the service you chose.
+```bash
+python cli.py --source 0 --guard "cell phone" --zone 0.3,0.3,0.7,0.9 --show --save-alerts --notify
+python cli.py events                                   # latest 50
+python cli.py events --since 2026-12-20 --type removed --export events.csv   # or .json
+python cli.py events --summary --notify                # today's counts per type, sent to the phone
+```
+Daily summary: schedule the last line, e.g. Windows `schtasks /create /sc daily /st 21:00 /tn TriNetraSummary /tr "<repo>\venv\Scripts\python.exe <repo>\cli.py events --summary --notify"`, or cron `0 21 * * * cd <repo> && venv/bin/python cli.py events --summary --notify`.
+
 ## Modules and honest metrics
 Measured with `scripts/evaluate.py` through the deployed ONNX pipeline; full tables and method in [docs/metrics.md](docs/metrics.md). P and R are at the deployed threshold (0.4), IoU ≥ 0.5.
 
@@ -52,7 +67,7 @@ Warm CPU latency per image (median, i7 laptop, idle): weapon 56 ms, fire/smoke 5
 ## Privacy and ethics
 - The API keeps uploads in memory only. Nothing is saved or reused for training.
 - Face recognition is local-only and opt-in, because it processes biometric data (India DPDP Act 2023; EU AI Act limits on remote biometric ID). Age and gender inference was removed.
-- `data/`, `alerts/` and all model weights are git-ignored.
+- `data/`, `alerts/` (snapshots and `events.db`), `.env` and all model weights are git-ignored. Notification credentials come only from env vars.
 
 ## Datasets (all free, no API key needed)
 | Use | Dataset | Get it |
@@ -72,5 +87,5 @@ Warm CPU latency per image (median, i7 laptop, idle): weapon 56 ms, fire/smoke 5
 ## Roadmap
 1. Static frontend with all detection in the browser, on Cloudflare (no server).
 2. More knife data; INT8 quantization.
-3. Event engine: Telegram/ntfy alerts and an event log. (Zone rules for intrusion, loitering and object removal are done.)
+3. ~~Event engine: Telegram/ntfy alerts and an event log~~ (done in the CLI, with zone rules for intrusion, loitering and object removal).
 4. Temporal models (video accident and fight detection, fall detection with pose) and OpenVINO edge builds.

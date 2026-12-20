@@ -7,7 +7,7 @@ The source of truth between Claude Code sessions. Each phase is **one session**:
 4. Run `/handoff` (updates NOTES.md).
 5. `/clear`.
 
-Done so far: Phase 0 (cleanup), Phase 1 (ONNX core, FastAPI, CLI), Phase 2 (repo, CI, ruff) Phase 3 (Guarded Object, 42 tests, manual webcam test passed), Phase 4 (both models trained on Kaggle), Phase 5 (new models swapped in, evaluation harness) and Phase 6 (in-browser site live at trinetra.garvitdubey.me, no server). Next: Phase 7. Roboflow was removed.
+Done so far: Phase 0 (cleanup), Phase 1 (ONNX core, FastAPI, CLI), Phase 2 (repo, CI, ruff) Phase 3 (Guarded Object, 42 tests, manual webcam test passed), Phase 4 (both models trained on Kaggle), Phase 5 (new models swapped in, evaluation harness) Phase 6 (in-browser site live at trinetra.garvitdubey.me, no server) and Phase 7 (ntfy/Telegram alerts, SQLite event log). Next: Phase 8. Roboflow was removed.
 
 ---
 
@@ -154,6 +154,16 @@ As built (6B):
 1. `trinetra/notify.py`: Telegram bot and ntfy.sh senders. Tokens come from env and are opt-in. Send the snapshot plus a one-line message.
 2. Event log in SQLite locally (`events.db`) and `cli.py events` to list or export events.
 3. Optional: daily summary.
+
+As built:
+- No new dependencies: `trinetra/notify.py` uses stdlib `urllib` (ntfy `PUT` with the JPEG, Telegram `sendPhoto` multipart), and `trinetra/events.py` uses `sqlite3`. A channel is on only when its env vars are set (`NTFY_TOPIC` [+ `NTFY_SERVER`, `NTFY_TOKEN`], or `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID`). `cli.py` reads a repo-root `.env` (stdlib loader, never overrides set vars).
+- `NotifyQueue`: one daemon thread, bounded queue (drops the oldest), 10 s timeout, failures are printed with tokens redacted and never stop the loop. It prints `notified <channel> in N.Ns` per send.
+- `trinetra/alerts.py` `Dispatcher` is the single path for snapshot, log row and push. The detector cooldowns live there (no longer in `AlertSink`): one snapshot/log row per module per `alerts.cooldown_seconds` (10 s), and one push per module per `notify.cooldown_s` (60 s). They use stream time for video files. Alerts are dispatched with the raw boxes, before tracking. Each snapshot is JPEG-encoded once; it is re-encoded at ≤1280 px only when larger.
+- CLI: `--notify`, `--no-log`; `--save-alerts` writes `alerts/events.db`. `cli.py events [--since/--until/--type/--limit/--export x.csv|x.json]` and `cli.py events --summary [--day] [--notify]` (daily summary; the README shows schtasks/cron lines).
+- Checked on a fire clip against a local fake ntfy server: 4 alerts sent with JPEGs in ≤0.3 s each and logged; `events`, `--export` and `--summary --notify` work. The web site is unchanged.
+- Phone test (user, 2026-12-20): webcam Guarded Object events arrived on the phone through ntfy.sh with snapshots.
+
+**Status: done (2026-12-20).**
 
 **Done when:** a webcam test event arrives on your phone within about 5 s, and no secrets are in the repo.
 **Then:** `/cust-ship`, `/handoff`, `/clear`

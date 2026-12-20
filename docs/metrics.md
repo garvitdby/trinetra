@@ -55,7 +55,7 @@ Still-image CNN on its own Kaggle test split (100 images). Responses carry `expe
 
 ## False alerts on clips with no weapon or fire
 
-Frames sampled at 2 fps; an alert event is an alert frame at least 10 s after the previous event (the CLI's `AlertSink` cooldown). `nofire1` is a home CCTV at night, `nofire2` a kitchen with a lit gas stove, `test_vid` traffic with crash dust.
+Frames sampled at 2 fps; an alert event is an alert frame at least 10 s after the previous event (the CLI's alert cooldown, `alerts.cooldown_seconds`). `nofire1` is a home CCTV at night, `nofire2` a kitchen with a lit gas stove, `test_vid` traffic with crash dust.
 
 | Module | Clip | Minutes | Frames alerting | Alert events | False alerts / min |
 |---|---|---|---|---|---|

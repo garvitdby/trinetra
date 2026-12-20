@@ -18,6 +18,7 @@ static/
 alerts/
 logs/
 results/
+*.db
 
 # Model weights (host on Hugging Face Hub, not git)
 *.pt

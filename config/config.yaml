@@ -59,6 +59,15 @@ alerts:
   output_dir: alerts
   cooldown_seconds: 10
 
+events:  # local SQLite log, written with cli.py --save-alerts; list with `python cli.py events`
+  db: alerts/events.db
+
+notify:  # cli.py --notify; channels and credentials come only from env vars / .env
+  timeout_s: 10
+  cooldown_s: 60  # at most one push per detector module per minute (Guarded Object: own cooldown)
+  max_px: 1280  # snapshot long side for sending
+  queue: 20  # pending sends kept; the oldest is dropped when full
+
 api:
   max_upload_mb: 5
   # Self-hosted only; the public site runs every model in the browser and never calls the API.

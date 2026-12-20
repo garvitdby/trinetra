@@ -5,8 +5,8 @@
   python -m scripts.evaluate --dfire PATH                       # + box-level D-Fire test
 
 Box metrics: P and R at the deployed confidence, IoU >= 0.5; AP50 is COCO-style (101-point)
-from detections down to conf 0.001. Clip metrics: alert events (10 s cooldown, like AlertSink)
-per minute on clips with no weapon or fire. Data paths are local; nothing is downloaded.
+from detections down to conf 0.001. Clip metrics: alert events per minute (10 s cooldown, like
+the CLI's `alerts.cooldown_seconds`) on clips with no weapon or fire. Data paths are local; nothing is downloaded.
 """
 
 import argparse
@@ -378,7 +378,7 @@ def main():
             "## False alerts on clips with no weapon or fire",
             "",
             f"Frames sampled at {args.clip_fps:g} fps; an alert event is an alert frame at "
-            f"least {cooldown} s after the previous event (the CLI's `AlertSink` cooldown). "
+            f"least {cooldown} s after the previous event (the CLI's alert cooldown, `alerts.cooldown_seconds`). "
             "`nofire1` is a home CCTV at night, `nofire2` a kitchen with a lit gas stove, "
             "`test_vid` traffic with crash dust.",
             "",
