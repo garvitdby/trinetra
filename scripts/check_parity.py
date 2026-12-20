@@ -1,4 +1,7 @@
-"""Compare each legacy model with its ONNX export on identical inputs (needs requirements-dev.txt)."""
+"""Compare models exported by scripts/export_onnx.py with their originals on identical inputs.
+
+Needs requirements-dev.txt. The YOLO11n models were parity-checked in their Kaggle notebooks.
+"""
 
 import os
 import sys
@@ -11,7 +14,7 @@ os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from trinetra.config import load_config  # noqa: E402
+from trinetra.config import load_config, models_dir  # noqa: E402
 from trinetra.detectors import get_detector  # noqa: E402
 from trinetra.onnx_runtime import get_session, run  # noqa: E402
 
@@ -41,21 +44,6 @@ def report(name, diffs):
     status = "PASS" if worst < TOL else "FAIL"
     print(f"[{status}] {name}: {len(diffs)} inputs, max |diff| = {worst:.2e}")
     return worst < TOL
-
-
-def check_fire():
-    import tensorflow as tf
-
-    keras_model = tf.keras.models.load_model(
-        ROOT / "modules/fire_smoke_detection/fire_smoke_detector_model.h5", compile=False
-    )
-    det = get_detector("fire-smoke")
-    sess = get_session(det.model_path())
-    diffs = []
-    for f in video_frames(ROOT / "modules/fire_smoke_detection/test1.mp4", 6):
-        x = det.preprocess(f)
-        diffs.append(float(np.abs(keras_model.predict(x, verbose=0) - run(sess, x)).max()))
-    return report("fire-smoke (Keras .h5 vs ONNX)", diffs)
 
 
 def check_accident():
@@ -94,7 +82,7 @@ def check_weapon():
         .float()
         .eval()
     )
-    sess = get_session(get_detector("weapon").model_path())
+    sess = get_session(str(models_dir() / "weapon_yolov5s.onnx"))
     diffs = []
     for img in sample_images(ROOT / "weapon-detection-16/valid/images", 6):
         x = (
@@ -109,10 +97,10 @@ def check_weapon():
         # compare boxes/scores only where the reference is confident (low-score anchors are noise)
         mask = ref[0, :, 4] > 0.05
         diffs.append(float(np.abs(ref[0, mask, 4:] - o[0, mask, 4:]).max()) if mask.any() else 0.0)
-    return report("weapon (PyTorch .pt vs ONNX, scores)", diffs)
+    return report("weapon-legacy (YOLOv5s .pt vs ONNX, scores)", diffs)
 
 
 if __name__ == "__main__":
     load_config()
-    results = [fn() for fn in (check_fire, check_accident, check_weapon)]
+    results = [fn() for fn in (check_accident, check_weapon)]
     sys.exit(0 if all(results) else 1)

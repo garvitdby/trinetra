@@ -1,0 +1,12 @@
+// Cloudflare Workers Static Assets (free plan). Deploy: npm run models && npm run build && npx wrangler deploy
+// Headers (COOP/COEP for WASM threads, caching) come from public/_headers.
+{
+  "name": "trinetra",
+  "compatibility_date": "2026-12-03",
+  "workers_dev": false,
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  },
+  "routes": [{ "pattern": "trinetra.garvitdubey.me", "custom_domain": true }]
+}

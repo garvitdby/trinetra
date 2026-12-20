@@ -16,6 +16,7 @@ class AlertSink:
         self.dir.mkdir(parents=True, exist_ok=True)
         self.cooldown_s = cooldown_s
         self._last: dict[str, float] = {}
+        self._seq = 0
 
     def maybe_save(
         self, pred: Prediction, annotated: np.ndarray, now: float | None = None
@@ -28,3 +29,18 @@ class AlertSink:
         cv2.imwrite(str(stem.with_suffix(".jpg")), annotated)
         stem.with_suffix(".json").write_text(json.dumps(pred.to_dict(), indent=2))
         return stem.with_suffix(".jpg")
+
+    def save_event(self, event, annotated: np.ndarray, extra: dict | None = None) -> Path:
+        """One snapshot + JSON per rules event. The rules engine already applies its cooldown."""
+        self._seq += 1
+        stamp = time.strftime("%Y%m%d_%H%M%S", time.localtime(event.ts))
+        stem = self.dir / f"{event.type}_{_safe(event.zone)}_{stamp}_{self._seq:04d}"
+        cv2.imwrite(str(stem.with_suffix(".jpg")), annotated)
+        stem.with_suffix(".json").write_text(
+            json.dumps({**event.to_dict(), **(extra or {})}, indent=2)
+        )
+        return stem.with_suffix(".jpg")
+
+
+def _safe(name: str) -> str:
+    return "".join(c if c.isalnum() or c in "-_" else "_" for c in name)

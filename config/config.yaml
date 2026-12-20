@@ -3,26 +3,51 @@
 
 models_dir: models/onnx
 
+# Detectors: YOLO11n FP16 ONNX (float32 in/out), trained in training/*.ipynb. Metrics: docs/metrics.md
 weapon:
-  model: weapon_yolov5s.onnx
+  model: weapon_yolo11n_fp16.onnx
   classes: [gun, heavy-weapon, knife]
+  experimental_classes: [knife]  # test mAP50 0.12 on 29 boxes: reported, never alerts
   input_size: 640
   confidence: 0.4
   iou: 0.45
 
 fire_smoke:
-  model: fire_smoke_vgg16.onnx
-  classes: [Fire, Neutral, Smoke]
-  input_size: 224
-  alert_classes: [Fire, Smoke]
-  confidence: 0.6
+  model: fire_smoke_yolo11n_fp16.onnx
+  classes: [smoke, fire]
+  input_size: 640
+  confidence: 0.4
+  iou: 0.45
 
-accident:
+accident:  # legacy still-image CNN, not validated on CCTV video
+  experimental: true
   model: accident_cnn.onnx
   classes: [Accident, Non Accident]
   input_size: 250
   alert_classes: [Accident]
   confidence: 0.6
+
+coco:  # COCO YOLO11n for Guarded Object (CLI + web). Export: python -m scripts.export_onnx coco coco-fp16
+  model: yolo11n_coco_fp16.onnx  # FP16, float32 in/out; FP32 is yolo11n_coco.onnx
+  input_size: 640
+  confidence: 0.35
+  iou: 0.45
+  keep: [person, backpack, handbag, suitcase, laptop, cell_phone, bottle, book, cup, umbrella, remote, keyboard, mouse, scissors]
+
+guarded_object:  # see trinetra/rules/guarded_object.py; zones go in config/zones.yaml
+  interaction_s: 1.0
+  missing_s: 3.0
+  seen_s: 2.0
+  loiter_s: 30.0
+  cooldown_s: 30.0
+  vote_n: 3
+  vote_m: 5
+  person_overlap: 0.3
+  touch_overlap: 0.1
+  track_grace_s: 2.0
+  touch_memory_s: 10.0
+  change_pixel: 25
+  change_ratio: 0.15
 
 faces:  # local-only module, never exposed by the public API unless ENABLE_FACES=1
   detector: face_detection_yunet_2023mar.onnx
@@ -36,4 +61,6 @@ alerts:
 
 api:
   max_upload_mb: 5
-  cors_origins: ["https://trinetra.garvitdubey.me", "http://localhost:5173", "http://127.0.0.1:5173"]
+  # Self-hosted only; the public site runs every model in the browser and never calls the API.
+  # Add the origin of any web page that should call it, e.g. ["https://example.com"].
+  cors_origins: []

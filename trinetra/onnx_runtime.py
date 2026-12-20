@@ -9,7 +9,9 @@ import onnxruntime as ort
 @cache
 def get_session(path: str) -> ort.InferenceSession:
     if not Path(path).exists():
-        raise FileNotFoundError(f"Model not found: {path}. Run scripts/export_onnx.py first.")
+        raise FileNotFoundError(
+            f"Model not found: {path}. Run scripts/fetch_models.py (or scripts/export_onnx.py) first."
+        )
     opts = ort.SessionOptions()
     opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
     return ort.InferenceSession(path, opts, providers=["CPUExecutionProvider"])

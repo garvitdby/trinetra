@@ -1,44 +1,53 @@
 # TriNetra: Awake. Aware. Always.
 
-CCTV analytics that puts privacy first: weapon, fire/smoke and accident detection running on **ONNX Runtime** (CPU only, no GPU needed). The runtime has no Torch or TensorFlow.
+CCTV analytics that puts privacy first: weapon and fire/smoke detection (plus an experimental accident classifier) running on **ONNX Runtime** (CPU only, no GPU needed). The runtime has no Torch or TensorFlow.
 It is decision support with a human in the loop, not autonomous enforcement.
 
 ## Architecture
 ```
-Browser (Phase 2, Cloudflare Workers Static Assets: trinetra.garvitdubey.me)
-  ├─ live webcam → ONNX Runtime Web (frames stay on the device)
-  └─ upload → FastAPI on Hugging Face Space (in-memory, never stored)
-                 └─ trinetra/ core: detectors → Prediction → annotate / alerts
-Local (cli.py): webcam / RTSP / video → same core + ByteTrack + alert snapshots
+Browser (web/, Cloudflare Workers Static Assets: trinetra.garvitdubey.me)
+  ├─ live webcam → ONNX Runtime Web: weapon, fire/smoke, Guarded Object (frames stay on the device)
+  └─ upload → the same in-browser models on one photo (never uploaded)
+Local / self-hosted: trinetra/ core: detectors → Prediction → annotate / alerts
+  ├─ cli.py: webcam / RTSP / video + ByteTrack + Guarded Object + alert snapshots
+  └─ api/main.py (Docker): single-image FastAPI
 ```
 | Path | Role |
 |---|---|
 | `trinetra/` | Inference package: config, ONNX sessions, detectors, tracking, alerts |
-| `api/main.py` | `GET /health`, `GET /modules`, `POST /detect/{weapon,fire-smoke,accident}?annotate=true` |
+| `trinetra/zones.py`, `trinetra/rules/` | Guarded Object: zones and the event rules (interaction, removed, loitering, intrusion, changed) |
+| `api/main.py` | `GET /health`, `GET /modules`, `POST /detect/{weapon,fire-smoke,accident}?annotate=true` (responses carry `experimental`) |
 | `cli.py` | Local runner for camera, RTSP, video or image |
-| `scripts/` | One-time ONNX export, parity check, face model download, dataset download |
+| `scripts/` | ONNX export, parity check, face model download, `evaluate.py` (writes `docs/metrics.md`), `publish_models.py` (HF Hub) |
+| `training/` | Kaggle notebooks for the YOLO11n weapon and fire/smoke detectors, weapon test split |
 
 ## Quick start
 ```bash
 python -m venv venv && venv\Scripts\activate
 pip install -r requirements-dev.txt
-python scripts/export_onnx.py          # legacy .pt/.h5/.tflite → models/onnx/*.onnx
-python scripts/check_parity.py         # ONNX vs original, max |diff| < 1e-3
+python -m scripts.fetch_models --repo GarvItdby/trinetra-models   # runtime models, SHA-256 checked
 pytest -q
+python -m scripts.evaluate             # measured metrics → docs/metrics.md (local datasets)
 uvicorn api.main:app --reload          # http://127.0.0.1:8000/docs
 python cli.py --source 0 --module weapon --track --save-alerts
+python scripts/export_onnx.py coco     # YOLO11n COCO for Guarded Object
+python cli.py --source 0 --guard laptop --zone 0.4,0.5,0.7,0.9 --show --save-alerts
+python cli.py --source 0 --zones config/zones.yaml --show
 ```
-Docker / HF Space: `docker build -t trinetra . && docker run -p 7860:7860 trinetra`
+Docker (self-hosted API): `docker build -t trinetra . && docker run -p 7860:7860 trinetra` (models are downloaded from the Hugging Face Hub at build time)
 
 ## Modules and honest metrics
+Measured with `scripts/evaluate.py` through the deployed ONNX pipeline; full tables and method in [docs/metrics.md](docs/metrics.md). P and R are at the deployed threshold (0.4), IoU ≥ 0.5.
+
 | Module | Model | Measured | Known failure modes |
 |---|---|---|---|
-| Weapon | YOLOv5s fine-tuned, 10 epochs, 640px | val **mAP@0.5 = 0.53**, precision 0.90, **recall 0.47** | Misses about half the weapons. Low-confidence false positives on CCTV (hands, phones). |
-| Fire / smoke | VGG16 + GAP head, 3-class whole-frame classifier | no held-out metric recorded | Labels black or dark frames "Fire" and calls some ordinary CCTV scenes "Smoke". Doesn't localize. |
-| Accident | Small CNN, 250px, 2-class | val accuracy 0.93 on a small Kaggle still-image set | Single frame only. Untested on real traffic video. |
+| Weapon | YOLO11n FP16, 120 epochs, 640px | Held-out test (1660 images): gun P 0.871 / R 0.770 / AP50 0.834; heavy-weapon P 0.909 / R 0.828 / AP50 0.893. On the old model's validation images, gun AP50 0.529 → 0.740 | Knife R 0.069 on 29 boxes, so knife is reported but never alerts. 2.4 false alerts/min in a kitchen clip: a dark countertop appliance, steel bottles, a pot and a cartoon title card read as "gun" (scores 0.4–0.6); 0 in 7.3 min of night home CCTV. |
+| Fire / smoke | YOLO11n FP16, D-Fire, 640px boxes | Old classifier's image set (171 images, other source): P 0.884, R 0.437, false-positive rate 0.060. False alerts/min: 0.00 (home CCTV), 0.37 (kitchen with lit stove) | Misses many fires from sources unlike D-Fire (recall 0.437; 0% of frames flagged in one smoke clip). Box-level D-Fire scores here need `--dfire`. |
+| Accident (experimental) | Small CNN, 250px, 2-class | Own Kaggle test split (100 images): P 0.913, R 0.894, accuracy 0.910 | Single still images only, untested on CCTV video. API responses carry `experimental: true`. |
+| Guarded Object (CLI and browser) | COCO YOLO11n + ByteTrack (browser: greedy IoU tracker) + zone rules | not evaluated yet | Hidden objects look "removed". Small items (earbuds) need `mode: change` (CLI only). Video only; the API stays single-image. |
 | Faces (local only) | OpenCV Zoo YuNet + SFace | not evaluated | Off unless `ENABLE_FACES=1`. Never deployed publicly. |
 
-Warm CPU latency per image on an i7 laptop: accident ≈ 60 ms, weapon ≈ 90 ms, fire/smoke ≈ 130 ms. The first request after a cold start takes about 1 s while the models load. Expect slower numbers on the free 2-vCPU Space.
+Warm CPU latency per image (median, i7 laptop, idle): weapon 56 ms, fire/smoke 51 ms, accident 14 ms; about 5× slower when the machine is busy. The first request after a cold start is slower while the models load.
 
 ## Privacy and ethics
 - The API keeps uploads in memory only. Nothing is saved or reused for training.
@@ -49,17 +58,19 @@ Warm CPU latency per image on an i7 laptop: accident ≈ 60 ms, weapon ≈ 90 ms
 | Use | Dataset | Get it |
 |---|---|---|
 | Weapon | Roboflow weapon-detection v16, 3 classes | Download the YOLO-format zip in a browser from the Roboflow Universe page linked below |
-| Fire / smoke (planned detector) | D-Fire, about 21k images with boxes | github.com/gaiasd/DFireDataset |
+| Fire / smoke | D-Fire, about 21k images with boxes | github.com/gaiasd/DFireDataset (trained from the Kaggle copy by sayedgamal99) |
 | Accident | Kaggle accident-detection still images | Kaggle (free account) |
 | People / zones | COCO-pretrained YOLO weights | Bundled with Ultralytics |
 
 ## Credits and licences
+- This project: [AGPL-3.0](LICENSE), because it builds on Ultralytics YOLO (AGPL-3.0).
 - Weapon dataset: [Roboflow weapon-detection v16](https://universe.roboflow.com/yolov7test-u13vc/weapon-detection-m7qso/dataset/16) (CC BY 4.0).
-- YOLOv5 by Ultralytics (AGPL-3.0). A hosted service built on it should keep its source public.
+- Fire/smoke dataset: D-Fire, P. V. A. B. de Venâncio et al., "An automatic fire detection system based on deep convolutional neural networks for low-power, resource-constrained devices", *Neural Computing and Applications*, 2022 ([CC0 1.0](https://github.com/gaiasd/DFireDataset); `PublicDataset*` images keep their providers' terms). Kaggle copy: `sayedgamal99/smoke-fire-detection-yolo`.
+- YOLOv5 and YOLO11 by Ultralytics (AGPL-3.0). A hosted service built on it should keep its source public.
 - YuNet / SFace: [OpenCV Zoo](https://github.com/opencv/opencv_zoo) (Apache-2.0).
 
 ## Roadmap
-1. Static frontend with in-browser live detection; deploy to HF Space and Cloudflare.
-2. Retrain the weapon detector as YOLO11n on a free Kaggle GPU (target mAP@0.5 ≥ 0.75). Train a fire/smoke detector on D-Fire. INT8 quantization.
-3. Event engine: temporal smoothing, zone rules (intrusion, loitering, object removed), Telegram/ntfy alerts, event log.
+1. Static frontend with all detection in the browser, on Cloudflare (no server).
+2. More knife data; INT8 quantization.
+3. Event engine: Telegram/ntfy alerts and an event log. (Zone rules for intrusion, loitering and object removal are done.)
 4. Temporal models (video accident and fight detection, fall detection with pose) and OpenVINO edge builds.

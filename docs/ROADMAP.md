@@ -7,7 +7,7 @@ The source of truth between Claude Code sessions. Each phase is **one session**:
 4. Run `/handoff` (updates NOTES.md).
 5. `/clear`.
 
-Done so far: Phase 0 (cleanup, Gradio removed) and Phase 1 (ONNX core, FastAPI, CLI, 19 tests). Roboflow was removed.
+Done so far: Phase 0 (cleanup), Phase 1 (ONNX core, FastAPI, CLI), Phase 2 (repo, CI, ruff) Phase 3 (Guarded Object, 42 tests, manual webcam test passed), Phase 4 (both models trained on Kaggle) and Phase 5 (new models swapped in, evaluation harness). Roboflow was removed.
 
 ---
 
@@ -66,7 +66,7 @@ Rules for every phase:
   - `--guard laptop --zone 0.4,0.5,0.7,0.9` to guard an object type inside a box.
   - `--zones config/zones.yaml`.
   - Draws zones, track ids and the event banner.
-- Small or unknown objects (like earbuds) fall back to **zone-change mode**: alert when the zone's pixels differ from a reference frame (`cv2.absdiff` plus a threshold) while a person overlaps the zone.
+- Small or unknown objects (like earbuds) fall back to **zone-change mode** (`mode: change`): while a person overlaps the zone it is marked touched; when they leave, the zone is compared with a reference frame (`cv2.absdiff` plus a threshold) and a `changed` event fires if it differs. Comparing after the person leaves avoids counting the person's own pixels as a change.
 - The API stays single-image. Guarded Object is stateful, so it runs in the CLI now and in the browser in Phase 6.
 
 **Tests (no model needed):** feed synthetic detection sequences to the state machine.
@@ -90,7 +90,14 @@ Rules for every phase:
    - YOLO11n, 100+ epochs, imgsz 640, augmentation.
    - Export ONNX (FP16) and record mAP@0.5, precision and recall per class.
 2. `training/fire_smoke_yolo11n.ipynb`: the same pipeline on D-Fire. This replaces the whole-frame classifier with a detector.
-3. You run both on Kaggle (free GPU, about 30 h/week) and download `best.onnx` + `results.csv`.
+3. You run both on Kaggle (free GPU, about 30 h/week) and download `<name>.zip` (ONNX FP32 + FP16, `best.pt`, `results.csv`, `metrics.json`, plots).
+
+As built:
+- Weapon data is pooled (`train`, `valid`, `export`) and re-split 80/10/10 by source image, so Roboflow's augmented copies don't leak across splits. The local export had no test split and only 13 knife boxes in `train`; knife is still scarce (about 186/22/29 boxes).
+- D-Fire keeps its official test split; 10% of train becomes val. `metrics.json` also records false alarms on background images and on black, grey and white frames.
+- FP16 is converted with `keep_io_types=True`, so input and output stay float32 and `trinetra/yolo.py` needs no change. Both notebooks pass a CPU smoke test (`TRINETRA_SMOKE=1`).
+- The notebooks are generated: edit `training/build_notebooks.py` and rerun it. `tests/test_notebooks.py` fails if they drift.
+- Training stops itself before the 11 h mark, so Kaggle's 12 h limit can't kill it before export.
 
 **Done when:** both notebooks are committed and you have the trained ONNX files plus metrics.
 **Then:** `/clear`. Training runs on Kaggle, so you don't need Claude while it's running.
@@ -102,6 +109,12 @@ Rules for every phase:
 3. `scripts/evaluate.py`: precision and recall per module on held-out images, plus false alerts per minute on clips. Write the results to `docs/metrics.md`.
 4. Update the README metrics table with the measured numbers only.
 5. Publish the ONNX models to a Hugging Face Hub model repo. The Dockerfile downloads them at build time.
+
+As built:
+- Config uses `weapon_yolo11n_fp16.onnx` and `fire_smoke_yolo11n_fp16.onnx`. FP16 passed the parity check and runs as fast as FP32 on CPU. Both run through `YoloDetector` (`trinetra/detectors/yolo_detectors.py`); the VGG16 fire classifier is gone.
+- Knife is in `weapon.experimental_classes`: it is returned with `experimental: true` but never sets `alert`. Accident responses carry `experimental: true`.
+- `python -m scripts.evaluate` reads only local data: the weapon test split (`training/splits/weapon_test.txt`), the old fire classifier's image set and clips, the accident test set and three negative clips. `--dfire PATH` adds box-level D-Fire scores. Old vs new weapon models are compared only on test images the old model never trained on.
+- `python -m scripts.publish_models --repo <user>/trinetra-models [--public]` uploads with `HF_TOKEN` from env and rewrites `config/models.sha256`. The Dockerfile runs `scripts/fetch_models.py` (repo from `MODELS_REPO`, version from `MODELS_REV`), which checks each file against `config/models.sha256`. Uploaded to huggingface.co/GarvItdby/trinetra-models (public, commit 9a6f238); the Dockerfile pins that commit.
 
 **Done when:** `docs/metrics.md` is generated and the tests pass with the new models.
 **Then:** `/cust-ship`, `/handoff`, `/clear`
@@ -115,6 +128,21 @@ Rules for every phase:
 2. Deploy the API to a Hugging Face Space (Docker, the existing `Dockerfile`).
 3. Deploy the web app to Cloudflare Workers Static Assets at `trinetra.garvitdubey.me` (`/deploy`, cloudflare-static skill). Models must be ≤ 25 MiB per file, using FP16 or INT8.
 4. Restrict API CORS to the live domain.
+
+As built (6A, Live tab):
+- Preact + Vite + TypeScript. `npm run models` fetches the FP16 models from the HF revision pinned in the Dockerfile and checks them against `config/models.sha256`; `npm test` and `npm run build` don't need them.
+- `web/src/config.gen.ts` is generated by `python -m scripts.gen_web_config` from `config/config.yaml`; `tests/test_web_config.py` fails if it's stale.
+- The YOLO decode/NMS, zones and Guarded Object rules are ported to TS. `tests/vectors/*.json` (written by `python -m scripts.gen_vectors`, checked for drift by pytest) are replayed by both `tests/test_vectors.py` and `web/test/*.test.ts`; decode and NMS match the Python/OpenCV output exactly (float32 maths, OpenCV NMS rules).
+- CPU WASM only (`onnxruntime-web/wasm`, 14.2 MiB): the WebGPU build is 28.2 MiB, over Cloudflare's 25 MiB limit. COOP/COEP headers enable 4 threads, about 200 ms per model per frame on the dev laptop. COCO runs every cycle; weapon and fire/smoke take turns.
+- The browser uses a greedy IoU tracker, not ByteTrack. Zone-change mode stays CLI-only. `yolo11n_coco_fp16.onnx` was added to the HF repo (commit 1df2bd4); the CLI uses it too.
+
+As built (6B):
+- **No HF Space.** Free Docker and Gradio Spaces now need HF PRO (`402 Payment Required` on create, 2026-12-20). The user chose to run Upload in the browser too, so the public site has no server at all. The API (`api/main.py`, Dockerfile) stays for self-hosting; `api.cors_origins` defaults to `[]`.
+- Upload tab (`web/src/upload/UploadTab.tsx`): runs one image (≤ 20 MB) through the in-browser weapon and fire/smoke models (its own `Engine` worker) and draws boxes with `live/overlay.ts`. On `tests/fixtures/weapon_gun.jpg` it gives the same result as Python (gun 0.7358, box 165,358,276,458). Accident is not in the public demo.
+- About tab: metric rows in `web/src/about/metrics.ts` are copied from `docs/metrics.md`; `web/test/metrics.test.ts` fails if a row isn't in that file.
+- Cloudflare: `web/wrangler.jsonc` (assets from `dist/`, SPA fallback, custom domain). Deployed 2026-12-20 with `npm run models && npm run build && npx wrangler deploy`; live at https://trinetra.garvitdubey.me with COOP/COEP from `public/_headers`. The largest file is the 14.8 MB WASM.
+- Phone test (user, 2026-12-20, Live tab on the live site): person/object 112–117 ms, weapon and fire/smoke 102–107 ms each per frame.
+- Repo made public on GitHub with an AGPL-3.0 `LICENSE` (Ultralytics is AGPL-3.0); `dev` merged into `main`.
 
 **Done when:** the live URL works on mobile and desktop, the webcam demo runs offline after load, and the upload returns results.
 **Then:** `/cust-ship`, `/handoff`, `/clear`
