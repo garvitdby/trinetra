@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { CONFIG } from "../config.gen";
 import { GuardedObjectRules, type Detection, type RuleEvent } from "../rules/guarded";
 import { parseZone, toPixels, type Point, type Zone } from "../rules/zones";
+import { fireHit, weaponHit } from "../vision/alerts";
 import { Engine } from "../vision/engine";
 import type { Det, ModelKey } from "../vision/protocol";
 import { Tracker } from "../vision/tracker";
@@ -179,11 +180,11 @@ export function LiveTab() {
           ms[r.model] = r.ms;
           if (r.model === "weapon") {
             L.weapon = r.detections;
-            const hit = r.detections.find((d) => !d.experimental);
+            const hit = weaponHit(r.detections);
             if (hit) alertOnce("weapon", `weapon · ${hit.label} ${Math.round(hit.score * 100)}%`, ts);
           } else if (r.model === "fire_smoke") {
             L.fire = r.detections;
-            const hit = r.detections[0];
+            const hit = fireHit(r.detections);
             if (hit) alertOnce("fire", `${hit.label} · ${Math.round(hit.score * 100)}%`, ts);
           } else {
             L.tracked = L.tracker.update(r.detections, ts);

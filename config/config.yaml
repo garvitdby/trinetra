@@ -61,4 +61,6 @@ alerts:
 
 api:
   max_upload_mb: 5
-  cors_origins: ["https://trinetra.garvitdubey.me", "http://localhost:5173", "http://127.0.0.1:5173"]
+  # Self-hosted only; the public site runs every model in the browser and never calls the API.
+  # Add the origin of any web page that should call it, e.g. ["https://example.com"].
+  cors_origins: []

@@ -5,11 +5,12 @@ It is decision support with a human in the loop, not autonomous enforcement.
 
 ## Architecture
 ```
-Browser (Phase 2, Cloudflare Workers Static Assets: trinetra.garvitdubey.me)
-  ├─ live webcam → ONNX Runtime Web (frames stay on the device)
-  └─ upload → FastAPI on Hugging Face Space (in-memory, never stored)
-                 └─ trinetra/ core: detectors → Prediction → annotate / alerts
-Local (cli.py): webcam / RTSP / video → same core + ByteTrack + alert snapshots
+Browser (web/, Cloudflare Workers Static Assets: trinetra.garvitdubey.me)
+  ├─ live webcam → ONNX Runtime Web: weapon, fire/smoke, Guarded Object (frames stay on the device)
+  └─ upload → the same in-browser models on one photo (never uploaded)
+Local / self-hosted: trinetra/ core: detectors → Prediction → annotate / alerts
+  ├─ cli.py: webcam / RTSP / video + ByteTrack + Guarded Object + alert snapshots
+  └─ api/main.py (Docker): single-image FastAPI
 ```
 | Path | Role |
 |---|---|
@@ -33,7 +34,7 @@ python scripts/export_onnx.py coco     # YOLO11n COCO for Guarded Object
 python cli.py --source 0 --guard laptop --zone 0.4,0.5,0.7,0.9 --show --save-alerts
 python cli.py --source 0 --zones config/zones.yaml --show
 ```
-Docker / HF Space: `docker build -t trinetra . && docker run -p 7860:7860 trinetra` (models are downloaded from the Hugging Face Hub at build time)
+Docker (self-hosted API): `docker build -t trinetra . && docker run -p 7860:7860 trinetra` (models are downloaded from the Hugging Face Hub at build time)
 
 ## Modules and honest metrics
 Measured with `scripts/evaluate.py` through the deployed ONNX pipeline; full tables and method in [docs/metrics.md](docs/metrics.md). P and R are at the deployed threshold (0.4), IoU ≥ 0.5.
@@ -43,10 +44,10 @@ Measured with `scripts/evaluate.py` through the deployed ONNX pipeline; full tab
 | Weapon | YOLO11n FP16, 120 epochs, 640px | Held-out test (1660 images): gun P 0.871 / R 0.770 / AP50 0.834; heavy-weapon P 0.909 / R 0.828 / AP50 0.893. On the old model's validation images, gun AP50 0.529 → 0.740 | Knife R 0.069 on 29 boxes, so knife is reported but never alerts. 2.4 false alerts/min in a kitchen clip: a dark countertop appliance, steel bottles, a pot and a cartoon title card read as "gun" (scores 0.4–0.6); 0 in 7.3 min of night home CCTV. |
 | Fire / smoke | YOLO11n FP16, D-Fire, 640px boxes | Old classifier's image set (171 images, other source): P 0.884, R 0.437, false-positive rate 0.060. False alerts/min: 0.00 (home CCTV), 0.37 (kitchen with lit stove) | Misses many fires from sources unlike D-Fire (recall 0.437; 0% of frames flagged in one smoke clip). Box-level D-Fire scores here need `--dfire`. |
 | Accident (experimental) | Small CNN, 250px, 2-class | Own Kaggle test split (100 images): P 0.913, R 0.894, accuracy 0.910 | Single still images only, untested on CCTV video. API responses carry `experimental: true`. |
-| Guarded Object (local CLI) | COCO YOLO11n + ByteTrack + zone rules | not evaluated yet | Hidden objects look "removed". Small items (earbuds) need `mode: change`. Video only; the API stays single-image. |
+| Guarded Object (CLI and browser) | COCO YOLO11n + ByteTrack (browser: greedy IoU tracker) + zone rules | not evaluated yet | Hidden objects look "removed". Small items (earbuds) need `mode: change` (CLI only). Video only; the API stays single-image. |
 | Faces (local only) | OpenCV Zoo YuNet + SFace | not evaluated | Off unless `ENABLE_FACES=1`. Never deployed publicly. |
 
-Warm CPU latency per image (median, i7 laptop, idle): weapon 56 ms, fire/smoke 51 ms, accident 14 ms; about 5× slower when the machine is busy. The first request after a cold start is slower while the models load. Expect slower numbers on the free 2-vCPU Space.
+Warm CPU latency per image (median, i7 laptop, idle): weapon 56 ms, fire/smoke 51 ms, accident 14 ms; about 5× slower when the machine is busy. The first request after a cold start is slower while the models load.
 
 ## Privacy and ethics
 - The API keeps uploads in memory only. Nothing is saved or reused for training.
@@ -68,7 +69,7 @@ Warm CPU latency per image (median, i7 laptop, idle): weapon 56 ms, fire/smoke 5
 - YuNet / SFace: [OpenCV Zoo](https://github.com/opencv/opencv_zoo) (Apache-2.0).
 
 ## Roadmap
-1. Static frontend with in-browser live detection; deploy to HF Space and Cloudflare.
+1. Static frontend with all detection in the browser, on Cloudflare (no server).
 2. More knife data; INT8 quantization.
 3. Event engine: Telegram/ntfy alerts and an event log. (Zone rules for intrusion, loitering and object removal are done.)
 4. Temporal models (video accident and fight detection, fall detection with pose) and OpenVINO edge builds.

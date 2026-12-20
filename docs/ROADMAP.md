@@ -136,6 +136,12 @@ As built (6A, Live tab):
 - CPU WASM only (`onnxruntime-web/wasm`, 14.2 MiB): the WebGPU build is 28.2 MiB, over Cloudflare's 25 MiB limit. COOP/COEP headers enable 4 threads, about 200 ms per model per frame on the dev laptop. COCO runs every cycle; weapon and fire/smoke take turns.
 - The browser uses a greedy IoU tracker, not ByteTrack. Zone-change mode stays CLI-only. `yolo11n_coco_fp16.onnx` was added to the HF repo (commit 1df2bd4); the CLI uses it too.
 
+As built (6B):
+- **No HF Space.** Free Docker and Gradio Spaces now need HF PRO (`402 Payment Required` on create, 2026-12-20). The user chose to run Upload in the browser too, so the public site has no server at all. The API (`api/main.py`, Dockerfile) stays for self-hosting; `api.cors_origins` defaults to `[]`.
+- Upload tab (`web/src/upload/UploadTab.tsx`): runs one image (≤ 20 MB) through the in-browser weapon and fire/smoke models (its own `Engine` worker) and draws boxes with `live/overlay.ts`. On `tests/fixtures/weapon_gun.jpg` it gives the same result as Python (gun 0.7358, box 165,358,276,458). Accident is not in the public demo.
+- About tab: metric rows in `web/src/about/metrics.ts` are copied from `docs/metrics.md`; `web/test/metrics.test.ts` fails if a row isn't in that file.
+- Cloudflare: `web/wrangler.jsonc` (assets from `dist/`, SPA fallback, custom domain). Deployed 2026-12-20 with `npm run models && npm run build && npx wrangler deploy`; live at https://trinetra.garvitdubey.me with COOP/COEP from `public/_headers`. The largest file is the 14.8 MB WASM.
+
 **Done when:** the live URL works on mobile and desktop, the webcam demo runs offline after load, and the upload returns results.
 **Then:** `/cust-ship`, `/handoff`, `/clear`
 

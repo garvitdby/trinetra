@@ -52,7 +52,9 @@ export class Engine {
     });
   }
 
+  /** Stop the worker; calls still waiting on it reject, so nobody waits forever. */
   terminate() {
     this.worker.terminate();
+    this.failAll(new Error("Detection worker stopped"));
   }
 }

@@ -1,5 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
+import { AboutTab } from "./about/AboutTab";
 import { LiveTab } from "./live/LiveTab";
+import { UploadTab } from "./upload/UploadTab";
 
 const TABS = ["live", "upload", "about"] as const;
 type Tab = (typeof TABS)[number];
@@ -15,7 +17,15 @@ export function App() {
   useEffect(() => {
     const on = () => setTab(fromHash());
     addEventListener("hashchange", on);
-    return () => removeEventListener("hashchange", on);
+    // A file dropped outside the drop box would otherwise replace the app (and stop the camera).
+    const block = (e: DragEvent) => e.preventDefault();
+    addEventListener("dragover", block);
+    addEventListener("drop", block);
+    return () => {
+      removeEventListener("hashchange", on);
+      removeEventListener("dragover", block);
+      removeEventListener("drop", block);
+    };
   }, []);
 
   return (
@@ -37,12 +47,14 @@ export function App() {
         </nav>
       </header>
       <main>
-        {/* Live stays mounted so the camera keeps running while you read the other tabs. */}
+        {/* Live and Upload stay mounted: the camera keeps running and the chosen photo stays. */}
         <div hidden={tab !== "live"}>
           <LiveTab />
         </div>
-        {tab === "upload" && <section class="page"><h2>Upload</h2><p>Coming soon: run the server-side models on one image.</p></section>}
-        {tab === "about" && <section class="page"><h2>About</h2><p>Coming soon: metrics, limitations and privacy.</p></section>}
+        <div hidden={tab !== "upload"}>
+          <UploadTab active={tab === "upload"} />
+        </div>
+        {tab === "about" && <AboutTab />}
       </main>
     </>
   );

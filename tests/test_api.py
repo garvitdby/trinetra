@@ -2,7 +2,7 @@ import base64
 
 from fastapi.testclient import TestClient
 
-from api.main import app
+from api.main import app, cfg
 from tests.conftest import FIXTURES, needs_models
 
 client = TestClient(app)
@@ -11,6 +11,20 @@ client = TestClient(app)
 def test_health():
     r = client.get("/health")
     assert r.status_code == 200 and r.json()["status"] == "ok"
+
+
+def test_cors_allows_only_configured_origins():
+    evil = "https://evil.example"
+    assert evil not in cfg["cors_origins"]
+    r = client.get("/health", headers={"Origin": evil})
+    assert "access-control-allow-origin" not in r.headers
+    preflight = {"Access-Control-Request-Method": "POST"}
+    assert (
+        client.options("/detect/weapon", headers={**preflight, "Origin": evil}).status_code == 400
+    )
+    for origin in cfg["cors_origins"]:
+        r = client.get("/health", headers={"Origin": origin})
+        assert r.headers["access-control-allow-origin"] == origin
 
 
 def test_modules_excludes_faces():
