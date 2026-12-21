@@ -56,8 +56,8 @@ export function AboutTab() {
         </li>
         <li>No WebGPU: its runtime file is larger than the 25 MiB the static host allows per file.</li>
         <li>
-          Tracking uses a simple IoU matcher, not ByteTrack as the Python CLI does, so track ids can swap when two
-          people cross.
+          Tracking is simpler than the Python CLI's ByteTrack: it predicts each box from its recent motion and
+          matches all boxes at once by overlap. Ids can still swap when two people cross slowly or stop while overlapping.
         </li>
         <li>Zone-change mode (for objects too small to detect) is only in the Python CLI.</li>
       </ul>
