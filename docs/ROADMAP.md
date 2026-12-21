@@ -178,6 +178,8 @@ As built:
 3. Final pass on the README.
 
 ## Later (optional)
+- Retrain fire/smoke on Kaggle with extra box-labelled, non-D-Fire scenes (indoor, CCTV, night), starting from the current `best.pt`. `python -m scripts.tune_fire` (2026-12-21) showed thresholds can't fix recall: 0.15 gives recall 0.73 but flags 22% of fire-free images; kept 0.4.
+- Retrain knife with more box-labelled knife images (recall 0.069 on 29 boxes).
 - Video accident and fight detection: temporal model on clips.
 - Fall detection with YOLO-pose.
 - OpenVINO build for your Intel Iris Xe.
