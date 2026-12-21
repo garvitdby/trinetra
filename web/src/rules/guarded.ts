@@ -49,7 +49,7 @@ export const DEFAULT_RULES: RuleConfig = {
 };
 
 /** N-of-M frame vote to debounce a flickering condition. */
-class Vote {
+export class Vote {
   private hist: boolean[] = [];
   constructor(private n: number, private m: number) {}
   update(value: boolean): boolean {

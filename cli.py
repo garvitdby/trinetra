@@ -27,7 +27,7 @@ from trinetra.annotate import draw, draw_banner, draw_zones
 from trinetra.config import load_config, load_dotenv, resolve
 from trinetra.detectors import available, get_detector
 from trinetra.detectors.coco import CocoDetector, canonical
-from trinetra.rules.guarded_object import GuardedObjectRules, RuleConfig
+from trinetra.rules.guarded_object import GuardedObjectRules, RuleConfig, Vote
 from trinetra.schemas import Prediction
 from trinetra.zones import box_zone, load_zones
 
@@ -282,6 +282,7 @@ def run(args, zones, detectors, dispatch):
         cap.release()
         raise SystemExit(str(e)) from None
 
+    votes = {d.name: Vote(*v) for d in detectors if (v := getattr(d, "cfg", {}).get("vote"))}
     frame_no, last, t0 = 0, {}, time.time()
     try:
         while True:
@@ -292,6 +293,8 @@ def run(args, zones, detectors, dispatch):
                 ts = time.time() if live else t0 + frame_no / fps
                 for det in detectors:
                     pred = det.predict(frame)
+                    if det.name in votes:  # debounce one-frame flickers; this frame must hit too
+                        pred.alert = votes[det.name].update(pred.alert) and pred.alert
                     if pred.alert:
                         what = pred.label or [f"{d.label} {d.score:.2f}" for d in pred.detections]
                         print(f"[frame {frame_no}] ALERT {det.name}: {what}")

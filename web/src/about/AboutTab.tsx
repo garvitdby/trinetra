@@ -64,7 +64,7 @@ export function AboutTab() {
 
       <h3>Known limitations</h3>
       <ul>
-        <li>Weapon: 2.4 false alerts per minute in a kitchen clip (dark appliances, steel bottles and pots read as guns).</li>
+        <li>Weapon: 0.55 false alerts per minute in a kitchen clip (dark appliances, steel bottles and pots can read as guns). A weapon must show in 2 of the last 3 frames before it alerts.</li>
         <li>Knife recall is 0.069 on 29 test boxes, so knives are shown but never raise an alert.</li>
         <li>Fire/smoke: recall 0.437 on images from outside its training source; thin smoke is often missed.</li>
         <li>Guarded Object: an object hidden behind a person for 3 s or more is reported as removed; with two objects of the same class in one zone, removing one goes unnoticed.</li>

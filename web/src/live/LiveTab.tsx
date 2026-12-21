@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { CONFIG } from "../config.gen";
 import { GuardedObjectRules, type Detection, type RuleEvent } from "../rules/guarded";
 import { parseZone, toPixels, type Point, type Zone } from "../rules/zones";
-import { fireHit, weaponHit } from "../vision/alerts";
+import { fireHit, weaponHit, weaponVote } from "../vision/alerts";
 import { Engine } from "../vision/engine";
 import type { Det, ModelKey } from "../vision/protocol";
 import { Tracker } from "../vision/tracker";
@@ -51,6 +51,7 @@ export function LiveTab() {
     rules: null as GuardedObjectRules | null,
     rulesKey: "",
     tracker: new Tracker(),
+    weaponVote: weaponVote(),
     lastAlert: {} as Record<string, number>,
     loaded: new Set<ModelKey>(),
   });
@@ -122,6 +123,7 @@ export function LiveTab() {
   const resetGuard = () => {
     const L = live.current;
     L.tracker = new Tracker();
+    L.weaponVote = weaponVote();
     L.tracked = [];
     L.rules = null;
     L.rulesKey = "";
@@ -181,7 +183,7 @@ export function LiveTab() {
           if (r.model === "weapon") {
             L.weapon = r.detections;
             const hit = weaponHit(r.detections);
-            if (hit) alertOnce("weapon", `weapon · ${hit.label} ${Math.round(hit.score * 100)}%`, ts);
+            if (L.weaponVote.update(!!hit) && hit) alertOnce("weapon", `weapon · ${hit.label} ${Math.round(hit.score * 100)}%`, ts);
           } else if (r.model === "fire_smoke") {
             L.fire = r.detections;
             const hit = fireHit(r.detections);

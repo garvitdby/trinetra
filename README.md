@@ -52,17 +52,17 @@ python cli.py events --summary --notify                # today's counts per type
 Daily summary: schedule the last line, e.g. Windows `schtasks /create /sc daily /st 21:00 /tn TriNetraSummary /tr "<repo>\venv\Scripts\python.exe <repo>\cli.py events --summary --notify"`, or cron `0 21 * * * cd <repo> && venv/bin/python cli.py events --summary --notify`.
 
 ## Modules and honest metrics
-Measured with `scripts/evaluate.py` through the deployed ONNX pipeline; full tables and method in [docs/metrics.md](docs/metrics.md). P and R are at the deployed threshold (0.4), IoU ≥ 0.5.
+Measured with `scripts/evaluate.py` through the deployed ONNX pipeline; full tables and method in [docs/metrics.md](docs/metrics.md). P and R are at the deployed thresholds (weapon 0.45, picked on the validation split with `scripts/tune_weapon.py`; fire/smoke 0.4), IoU ≥ 0.5.
 
 | Module | Model | Measured | Known failure modes |
 |---|---|---|---|
-| Weapon | YOLO11n FP16, 120 epochs, 640px | Held-out test (1660 images): gun P 0.871 / R 0.770 / AP50 0.834; heavy-weapon P 0.909 / R 0.828 / AP50 0.893. On the old model's validation images, gun AP50 0.529 → 0.740 | Knife R 0.069 on 29 boxes, so knife is reported but never alerts. 2.4 false alerts/min in a kitchen clip: a dark countertop appliance, steel bottles, a pot and a cartoon title card read as "gun" (scores 0.4–0.6); 0 in 7.3 min of night home CCTV. |
+| Weapon | YOLO11n FP16, 120 epochs, 640px | Held-out test (1660 images): gun P 0.880 / R 0.762 / AP50 0.834; heavy-weapon P 0.921 / R 0.817 / AP50 0.893. On the old model's validation images, gun AP50 0.529 → 0.740 | Knife R 0.069 on 29 boxes, so knife is reported but never alerts. On video a weapon alert needs 2 of the last 3 analysed frames, so it fires about 1 s after a weapon appears (not measured: no weapon clips). 0.55 false alerts/min in a kitchen clip (was 2.4 before tuning and the vote): a dark countertop appliance, steel bottles and a pot can read as "gun"; 0 in 7.3 min of night home CCTV. |
 | Fire / smoke | YOLO11n FP16, D-Fire, 640px boxes | Old classifier's image set (171 images, other source): P 0.884, R 0.437, false-positive rate 0.060. False alerts/min: 0.00 (home CCTV), 0.37 (kitchen with lit stove) | Misses many fires from sources unlike D-Fire (recall 0.437; 0% of frames flagged in one smoke clip). Box-level D-Fire scores here need `--dfire`. |
 | Accident (experimental) | Small CNN, 250px, 2-class | Own Kaggle test split (100 images): P 0.913, R 0.894, accuracy 0.910 | Single still images only, untested on CCTV video. API responses carry `experimental: true`. |
 | Guarded Object (CLI and browser) | COCO YOLO11n + ByteTrack (browser: greedy IoU tracker) + zone rules | not evaluated yet | Hidden objects look "removed". Small items (earbuds) need `mode: change` (CLI only). Video only; the API stays single-image. |
 | Faces (local only) | OpenCV Zoo YuNet + SFace | not evaluated | Off unless `ENABLE_FACES=1`. Never deployed publicly. |
 
-Warm CPU latency per image (median, i7 laptop, idle): weapon 56 ms, fire/smoke 51 ms, accident 14 ms; about 5× slower when the machine is busy. The first request after a cold start is slower while the models load.
+Warm CPU latency per image (median, i7 laptop, idle): weapon 52 ms, fire/smoke 49 ms, accident 31 ms; about 5× slower when the machine is busy. The first request after a cold start is slower while the models load.
 
 ## Privacy and ethics
 - The API keeps uploads in memory only. Nothing is saved or reused for training.
