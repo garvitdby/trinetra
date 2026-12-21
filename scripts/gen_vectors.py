@@ -28,6 +28,9 @@ FAR = ["person", 0.9, [500, 0, 600, 300], 8]
 DESK = {"name": "desk", "box": [100, 100, 300, 300], "guard": ["laptop"]}
 LOBBY = {"name": "lobby", "box": [0, 0, 1000, 1000]}
 BAG = ["backpack", 0.8, [20, 20, 80, 80], 3]
+COVER = ["person", 0.9, [120, 120, 280, 400], 9]  # stands in front of the laptop, hiding it
+LAPTOP_A = ["laptop", 0.9, [110, 110, 190, 190], 1]
+LAPTOP_B = ["laptop", 0.9, [210, 210, 290, 290], 2]
 
 
 def seg(n: int, *dets) -> dict:
@@ -58,6 +61,33 @@ def scenarios() -> list[dict]:
             "config": {"interaction_s": 99, "touch_memory_s": 10},
             "zones": [DESK],
             "frames": [seg(5, LAPTOP, HAND), seg(600, LAPTOP), seg(40)],
+        },
+        {
+            "name": "hidden_behind_person_not_removed",  # person hides it for 5 s, then steps away
+            "config": {"interaction_s": 99},
+            "zones": [DESK],
+            "frames": [seg(30, LAPTOP), seg(50, COVER), seg(30, LAPTOP)],
+        },
+        {
+            "name": "removed_once_spot_is_visible",  # taken while hidden: fires 3 s after they leave
+            "config": {"interaction_s": 99},
+            "zones": [DESK],
+            "frames": [seg(30, LAPTOP), seg(20, COVER), seg(40)],
+        },
+        {
+            "name": "one_of_two_removed",
+            "zones": [DESK],
+            "frames": [seg(30, LAPTOP_A, LAPTOP_B), seg(40, LAPTOP_A)],
+        },
+        {
+            "name": "object_added_later_then_removed",  # the zone learns the second laptop after 2 s
+            "zones": [DESK],
+            "frames": [seg(30, LAPTOP_A), seg(30, LAPTOP_A, LAPTOP_B), seg(40, LAPTOP_A)],
+        },
+        {
+            "name": "brief_extra_detection_not_learned",  # a 1 s false second box is never expected
+            "zones": [DESK],
+            "frames": [seg(30, LAPTOP_A), seg(10, LAPTOP_A, LAPTOP_B), seg(40, LAPTOP_A)],
         },
         {
             "name": "cooldown_suppresses_duplicates",

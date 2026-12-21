@@ -47,6 +47,7 @@ guarded_object:  # see trinetra/rules/guarded_object.py; zones go in config/zone
   touch_overlap: 0.1
   track_grace_s: 2.0
   touch_memory_s: 10.0
+  occlude_overlap: 0.5
   change_pixel: 25
   change_ratio: 0.15
 

@@ -32,6 +32,7 @@ export interface RuleConfig {
   touch_overlap: number;
   track_grace_s: number;
   touch_memory_s: number;
+  occlude_overlap: number;
 }
 
 export const DEFAULT_RULES: RuleConfig = {
@@ -46,6 +47,7 @@ export const DEFAULT_RULES: RuleConfig = {
   touch_overlap: 0.1,
   track_grace_s: 2.0,
   touch_memory_s: 10.0,
+  occlude_overlap: 0.5,
 };
 
 /** N-of-M frame vote to debounce a flickering condition. */
@@ -61,10 +63,13 @@ export class Vote {
 
 interface ZoneState {
   zone: Zone;
-  votes: { touch: Vote; present: Vote; in: Vote };
+  votes: { touch: Vote; in: Vote };
   since: Map<string, number>;
   lastFired: Map<EventType, number>;
   armed: boolean;
+  counts: number[]; // guarded objects per frame, last vote_m frames
+  expected: number; // how many guarded objects the zone holds
+  lastBoxes: Box[]; // where they were when all were seen
   loiter: Map<number, [first: number, last: number]>;
   lastTouchers: number[];
   lastTouchTs: number;
@@ -82,10 +87,13 @@ export class GuardedObjectRules {
     const vote = () => new Vote(this.cfg.vote_n, this.cfg.vote_m);
     this.states = zones.map((zone) => ({
       zone,
-      votes: { touch: vote(), present: vote(), in: vote() },
+      votes: { touch: vote(), in: vote() },
       since: new Map(),
       lastFired: new Map(),
       armed: false,
+      counts: [],
+      expected: 0,
+      lastBoxes: [],
       loiter: new Map(),
       lastTouchers: [],
       lastTouchTs: -1e18,
@@ -115,19 +123,32 @@ export class GuardedObjectRules {
         if (ts - start >= cfg.interaction_s) events.push(...this.fire(st, "interaction", ids(touching), ts));
       } else st.since.delete("touch");
 
-      if (st.votes.present.update(objects.length > 0)) {
+      st.counts.push(objects.length);
+      if (st.counts.length > cfg.vote_m) st.counts.shift();
+      const stable = this.stableCount(st.counts);
+      if (!st.armed) st.expected = stable;
+      if (stable && stable >= st.expected) {
         st.since.delete("missing");
+        if (objects.length >= st.expected) st.lastBoxes = objects.map((o) => o.box);
         const seen = setDefault(st.since, "seen", ts);
         st.armed = st.armed || ts - seen >= cfg.seen_s;
+        if (st.armed && stable > st.expected) {
+          // another object put down: learn it
+          if (ts - setDefault(st.since, "more", ts) >= cfg.seen_s) st.expected = stable;
+        } else st.since.delete("more");
       } else {
         st.since.delete("seen");
-        if (st.armed) {
+        st.since.delete("more");
+        if (st.armed && this.hidden(st, persons, objects)) {
+          st.since.delete("missing"); // behind a person: can't tell yet
+        } else if (st.armed) {
           const missing = setDefault(st.since, "missing", ts);
           if (ts - missing >= cfg.missing_s) {
             const fired = this.fire(st, "removed", this.blame(st, ts), ts);
             if (fired.length) {
               st.armed = false;
               st.since.delete("missing");
+              st.lastBoxes = [];
             }
             events.push(...fired);
           }
@@ -158,6 +179,22 @@ export class GuardedObjectRules {
     if (!z.guard.length) return [];
     const zoneArea = polygonArea(z.points);
     return persons.filter((p) => polygonArea(clipToBox(z.points, p.box)) / zoneArea >= thr);
+  }
+
+  /** Largest k seen in >= vote_n of the recent frames (N-of-M vote on the count). */
+  private stableCount(counts: number[]): number {
+    let best = 0;
+    for (let k = 1; k <= Math.max(0, ...counts); k++) {
+      if (counts.filter((c) => c >= k).length >= this.cfg.vote_n) best = k;
+    }
+    return best;
+  }
+
+  /** A person covers the last spot of an object that is not detected now. */
+  private hidden(st: ZoneState, persons: Detection[], objects: Detection[]): boolean {
+    const gone = st.lastBoxes.filter((b) => !objects.some((o) => boxIntersectionRatio(b, o.box) >= 0.5));
+    const thr = this.cfg.occlude_overlap;
+    return gone.some((b) => persons.some((p) => boxIntersectionRatio(b, p.box) >= thr));
   }
 
   /** Recent touchers, then forget them so a later event can't blame them again. */

@@ -2,7 +2,8 @@
 
 Events (each fires once per zone, then rearms after `cooldown_s`):
   interaction  a person touches the guarded object (or the zone) for >= interaction_s
-  removed      the guarded object is gone from the zone for >= missing_s, after being seen >= seen_s
+  removed      fewer guarded objects than the zone learned (after seeing them >= seen_s), for
+               >= missing_s while their last spot is not hidden behind a person
   loitering    the same person track stays in the zone for >= loiter_s
   intrusion    a person enters a `restricted` zone
   changed      zone-change mode: the zone looks different after a person touched it
@@ -42,6 +43,7 @@ class RuleConfig:
     touch_overlap: float = 0.1  # fraction of the object (or zone) covered by a person box
     track_grace_s: float = 2.0  # forget a loitering track unseen for this long
     touch_memory_s: float = 10.0  # blame the last toucher only if they touched this recently
+    occlude_overlap: float = 0.5  # a missing object's last box this covered by a person = hidden
     change_pixel: int = 25  # zone-change mode: grey-level difference per pixel
     change_ratio: float = 0.15  # ... fraction of zone pixels that must differ
 
@@ -69,6 +71,9 @@ class _ZoneState:
     since: dict[str, float] = field(default_factory=dict)
     last_fired: dict[str, float] = field(default_factory=dict)
     armed: bool = False  # guarded object seen long enough to be "owned" by the zone
+    counts: deque = field(default_factory=deque)  # guarded objects per frame, last vote_m frames
+    expected: int = 0  # how many guarded objects the zone holds
+    last_boxes: list = field(default_factory=list)  # where they were when all were seen
     loiter: dict[int, list[float]] = field(default_factory=dict)  # track -> [first, last]
     last_touchers: list[int] = field(default_factory=list)
     last_touch_ts: float = -1e18
@@ -82,7 +87,8 @@ class GuardedObjectRules:
         self.states = [
             _ZoneState(
                 z,
-                {k: Vote(self.cfg.vote_n, self.cfg.vote_m) for k in ("touch", "present", "in")},
+                {k: Vote(self.cfg.vote_n, self.cfg.vote_m) for k in ("touch", "in")},
+                counts=deque(maxlen=self.cfg.vote_m),
             )
             for z in zones
         ]
@@ -126,19 +132,34 @@ class GuardedObjectRules:
 
         # removed
         if z.guard and z.mode == "object":
-            if st.votes["present"].update(bool(objects)):
+            st.counts.append(len(objects))
+            stable = self._stable_count(st.counts)
+            if not st.armed:
+                st.expected = stable
+            if stable and stable >= st.expected:
                 st.since.pop("missing", None)
+                if len(objects) >= st.expected:
+                    st.last_boxes = [o.box for o in objects]
                 seen = st.since.setdefault("seen", ts)
                 st.armed = st.armed or ts - seen >= cfg.seen_s
+                if st.armed and stable > st.expected:  # another object put down: learn it
+                    if ts - st.since.setdefault("more", ts) >= cfg.seen_s:
+                        st.expected = stable
+                else:
+                    st.since.pop("more", None)
             else:
                 st.since.pop("seen", None)
-                if st.armed:
+                st.since.pop("more", None)
+                if st.armed and self._hidden(st, persons, objects):
+                    st.since.pop("missing", None)  # behind a person: can't tell yet
+                elif st.armed:
                     missing = st.since.setdefault("missing", ts)
                     if ts - missing >= cfg.missing_s:
                         fired = self._fire(st, "removed", self._blame(st, ts), ts)
                         if fired:
                             st.armed = False
                             st.since.pop("missing", None)
+                            st.last_boxes = []
                         events += fired
 
         # loitering
@@ -167,6 +188,23 @@ class GuardedObjectRules:
             return []
         zone_area = polygon_area(z.points)
         return [p for p in persons if polygon_area(clip_to_box(z.points, p.box)) / zone_area >= thr]
+
+    def _stable_count(self, counts) -> int:
+        """Largest k seen in >= vote_n of the recent frames (N-of-M vote on the count)."""
+        n = self.cfg.vote_n
+        return max(
+            (k for k in range(1, max(counts) + 1) if sum(c >= k for c in counts) >= n), default=0
+        )
+
+    def _hidden(self, st: _ZoneState, persons, objects) -> bool:
+        """A person covers the last spot of an object that is not detected now."""
+        gone = [
+            b
+            for b in st.last_boxes
+            if not any(box_intersection_ratio(b, o.box) >= 0.5 for o in objects)
+        ]
+        thr = self.cfg.occlude_overlap
+        return any(box_intersection_ratio(b, p.box) >= thr for b in gone for p in persons)
 
     def _blame(self, st: _ZoneState, ts: float) -> list[int]:
         """Recent touchers, then forget them so a later event can't blame them again."""

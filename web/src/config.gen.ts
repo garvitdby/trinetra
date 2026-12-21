@@ -154,7 +154,8 @@ export const CONFIG = {
     "person_overlap": 0.3,
     "touch_overlap": 0.1,
     "track_grace_s": 2.0,
-    "touch_memory_s": 10.0
+    "touch_memory_s": 10.0,
+    "occlude_overlap": 0.5
   },
   "alertCooldownS": 10
 } as const;

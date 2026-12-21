@@ -67,7 +67,7 @@ export function AboutTab() {
         <li>Weapon: 0.55 false alerts per minute in a kitchen clip (dark appliances, steel bottles and pots can read as guns). A weapon must show in 2 of the last 3 frames before it alerts.</li>
         <li>Knife recall is 0.069 on 29 test boxes, so knives are shown but never raise an alert.</li>
         <li>Fire/smoke: recall 0.437 on images from outside its training source; thin smoke is often missed.</li>
-        <li>Guarded Object: an object hidden behind a person for 3 s or more is reported as removed; with two objects of the same class in one zone, removing one goes unnoticed.</li>
+        <li>Guarded Object: while a person stands in front of the object, a removal is held back until the spot is visible again, then reported 3 s later. An object the detector stops seeing without anyone in front still counts as removed.</li>
         <li>The experimental accident classifier is not in this demo; it is only in the Python CLI and API.</li>
       </ul>
 

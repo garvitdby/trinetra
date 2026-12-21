@@ -1235,6 +1235,388 @@
    ]
   },
   {
+   "name": "hidden_behind_person_not_removed",
+   "fps": 10,
+   "config": {
+    "interaction_s": 99
+   },
+   "zones": [
+    {
+     "name": "desk",
+     "box": [
+      100,
+      100,
+      300,
+      300
+     ],
+     "guard": [
+      "laptop"
+     ]
+    }
+   ],
+   "frames": [
+    {
+     "repeat": 30,
+     "dets": [
+      [
+       "laptop",
+       0.9,
+       [
+        150,
+        150,
+        250,
+        250
+       ],
+       1
+      ]
+     ]
+    },
+    {
+     "repeat": 50,
+     "dets": [
+      [
+       "person",
+       0.9,
+       [
+        120,
+        120,
+        280,
+        400
+       ],
+       9
+      ]
+     ]
+    },
+    {
+     "repeat": 30,
+     "dets": [
+      [
+       "laptop",
+       0.9,
+       [
+        150,
+        150,
+        250,
+        250
+       ],
+       1
+      ]
+     ]
+    }
+   ],
+   "expected": []
+  },
+  {
+   "name": "removed_once_spot_is_visible",
+   "fps": 10,
+   "config": {
+    "interaction_s": 99
+   },
+   "zones": [
+    {
+     "name": "desk",
+     "box": [
+      100,
+      100,
+      300,
+      300
+     ],
+     "guard": [
+      "laptop"
+     ]
+    }
+   ],
+   "frames": [
+    {
+     "repeat": 30,
+     "dets": [
+      [
+       "laptop",
+       0.9,
+       [
+        150,
+        150,
+        250,
+        250
+       ],
+       1
+      ]
+     ]
+    },
+    {
+     "repeat": 20,
+     "dets": [
+      [
+       "person",
+       0.9,
+       [
+        120,
+        120,
+        280,
+        400
+       ],
+       9
+      ]
+     ]
+    },
+    {
+     "repeat": 40,
+     "dets": []
+    }
+   ],
+   "expected": [
+    {
+     "frame": 80,
+     "type": "removed",
+     "zone": "desk",
+     "track_ids": [
+      9
+     ]
+    }
+   ]
+  },
+  {
+   "name": "one_of_two_removed",
+   "fps": 10,
+   "config": {},
+   "zones": [
+    {
+     "name": "desk",
+     "box": [
+      100,
+      100,
+      300,
+      300
+     ],
+     "guard": [
+      "laptop"
+     ]
+    }
+   ],
+   "frames": [
+    {
+     "repeat": 30,
+     "dets": [
+      [
+       "laptop",
+       0.9,
+       [
+        110,
+        110,
+        190,
+        190
+       ],
+       1
+      ],
+      [
+       "laptop",
+       0.9,
+       [
+        210,
+        210,
+        290,
+        290
+       ],
+       2
+      ]
+     ]
+    },
+    {
+     "repeat": 40,
+     "dets": [
+      [
+       "laptop",
+       0.9,
+       [
+        110,
+        110,
+        190,
+        190
+       ],
+       1
+      ]
+     ]
+    }
+   ],
+   "expected": [
+    {
+     "frame": 62,
+     "type": "removed",
+     "zone": "desk",
+     "track_ids": []
+    }
+   ]
+  },
+  {
+   "name": "object_added_later_then_removed",
+   "fps": 10,
+   "config": {},
+   "zones": [
+    {
+     "name": "desk",
+     "box": [
+      100,
+      100,
+      300,
+      300
+     ],
+     "guard": [
+      "laptop"
+     ]
+    }
+   ],
+   "frames": [
+    {
+     "repeat": 30,
+     "dets": [
+      [
+       "laptop",
+       0.9,
+       [
+        110,
+        110,
+        190,
+        190
+       ],
+       1
+      ]
+     ]
+    },
+    {
+     "repeat": 30,
+     "dets": [
+      [
+       "laptop",
+       0.9,
+       [
+        110,
+        110,
+        190,
+        190
+       ],
+       1
+      ],
+      [
+       "laptop",
+       0.9,
+       [
+        210,
+        210,
+        290,
+        290
+       ],
+       2
+      ]
+     ]
+    },
+    {
+     "repeat": 40,
+     "dets": [
+      [
+       "laptop",
+       0.9,
+       [
+        110,
+        110,
+        190,
+        190
+       ],
+       1
+      ]
+     ]
+    }
+   ],
+   "expected": [
+    {
+     "frame": 92,
+     "type": "removed",
+     "zone": "desk",
+     "track_ids": []
+    }
+   ]
+  },
+  {
+   "name": "brief_extra_detection_not_learned",
+   "fps": 10,
+   "config": {},
+   "zones": [
+    {
+     "name": "desk",
+     "box": [
+      100,
+      100,
+      300,
+      300
+     ],
+     "guard": [
+      "laptop"
+     ]
+    }
+   ],
+   "frames": [
+    {
+     "repeat": 30,
+     "dets": [
+      [
+       "laptop",
+       0.9,
+       [
+        110,
+        110,
+        190,
+        190
+       ],
+       1
+      ]
+     ]
+    },
+    {
+     "repeat": 10,
+     "dets": [
+      [
+       "laptop",
+       0.9,
+       [
+        110,
+        110,
+        190,
+        190
+       ],
+       1
+      ],
+      [
+       "laptop",
+       0.9,
+       [
+        210,
+        210,
+        290,
+        290
+       ],
+       2
+      ]
+     ]
+    },
+    {
+     "repeat": 40,
+     "dets": [
+      [
+       "laptop",
+       0.9,
+       [
+        110,
+        110,
+        190,
+        190
+       ],
+       1
+      ]
+     ]
+    }
+   ],
+   "expected": []
+  },
+  {
    "name": "cooldown_suppresses_duplicates",
    "fps": 10,
    "config": {
