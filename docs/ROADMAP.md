@@ -161,7 +161,7 @@ As built:
 - `trinetra/alerts.py` `Dispatcher` is the single path for snapshot, log row and push. The detector cooldowns live there (no longer in `AlertSink`): one snapshot/log row per module per `alerts.cooldown_seconds` (10 s), and one push per module per `notify.cooldown_s` (60 s). They use stream time for video files. Alerts are dispatched with the raw boxes, before tracking. Each snapshot is JPEG-encoded once; it is re-encoded at ≤1280 px only when larger.
 - CLI: `--notify`, `--no-log`; `--save-alerts` writes `alerts/events.db`. `cli.py events [--since/--until/--type/--limit/--export x.csv|x.json]` and `cli.py events --summary [--day] [--notify]` (daily summary; the README shows schtasks/cron lines).
 - Checked on a fire clip against a local fake ntfy server: 4 alerts sent with JPEGs in ≤0.3 s each and logged; `events`, `--export` and `--summary --notify` work. The web site is unchanged.
-- Phone test (user, 2026-12-20): webcam Guarded Object events arrived on the phone through ntfy.sh with snapshots.
+- Phone test (user, 2026-12-20): webcam Guarded Object events arrived on the phone through ntfy.sh with snapshots, each within 2–5 s.
 
 **Status: done (2026-12-20).**
 
