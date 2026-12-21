@@ -7,7 +7,7 @@ The source of truth between Claude Code sessions. Each phase is **one session**:
 4. Run `/handoff` (updates NOTES.md).
 5. `/clear`.
 
-Done so far: Phase 0 (cleanup), Phase 1 (ONNX core, FastAPI, CLI), Phase 2 (repo, CI, ruff) Phase 3 (Guarded Object, 42 tests, manual webcam test passed), Phase 4 (both models trained on Kaggle), Phase 5 (new models swapped in, evaluation harness) Phase 6 (in-browser site live at trinetra.garvitdubey.me, no server) and Phase 7 (ntfy/Telegram alerts, SQLite event log). Next: Phase 8. Roboflow was removed.
+Done so far: Phase 0 (cleanup), Phase 1 (ONNX core, FastAPI, CLI), Phase 2 (repo, CI, ruff) Phase 3 (Guarded Object, 42 tests, manual webcam test passed), Phase 4 (both models trained on Kaggle), Phase 5 (new models swapped in, evaluation harness) Phase 6 (in-browser site live at trinetra.garvitdubey.me, no server) and Phase 7 (ntfy/Telegram alerts, SQLite event log) and Phase 8 (portfolio page, resume bullets, README). Next: the Later list. Roboflow was removed.
 
 ---
 
@@ -176,6 +176,13 @@ As built:
    - links to the live demo and GitHub
 2. Resume bullets built **only** from measured numbers in `docs/metrics.md`.
 3. Final pass on the README.
+
+As built:
+- Portfolio repo `D:\projects\portfolio` (Astro, Workers Builds deploy on merge to `main`), branch `trinetra-phase8`. The TriNetra entry in `src/data/projects.ts` replaces the old college-version text (TFLite, ORB+FLANN, unmeasured claims). The project page gained optional `demo`, `metrics` and `limitations` fields, a "How it works" diagram (`src/components/diagrams/TriNetraDiagram.astro`, HTML so it reflows on phones), "Measured results" tables and a "Known limitations" box. Four trade-offs confirmed by the user (browser-only inference, ONNX everywhere, shared test vectors, knife never alerts).
+- `tests/trinetra-metrics.test.ts` (portfolio) checks every table row and every number in the highlights against `../Smart_Surveillence/docs/metrics.md`; it skips when that file isn't next to the repo (Workers Builds).
+- `docs/resume.md`: four bullets plus a table mapping each number to its metrics.md section; the portfolio highlights use the same text. The resume PDF is updated by hand.
+- `python -m scripts.make_demo <rec.mp4> --out docs/demo.webp [--start --dur --crop x,y,w,h]` turns a screen recording into an animated WebP + poster (Pillow, in requirements-dev).
+- README: live demo and project page links, web dev commands, the roadmap list replaced by a pointer to "Later".
 
 ## Later (optional)
 - Retrain fire/smoke on Kaggle with extra box-labelled, non-D-Fire scenes (indoor, CCTV, night), starting from the current `best.pt`. `python -m scripts.tune_fire` (2026-12-21) showed thresholds can't fix recall: 0.15 gives recall 0.73 but flags 22% of fire-free images; kept 0.4.

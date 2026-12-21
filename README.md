@@ -3,6 +3,8 @@
 CCTV analytics that puts privacy first: weapon and fire/smoke detection (plus an experimental accident classifier) running on **ONNX Runtime** (CPU only, no GPU needed). The runtime has no Torch or TensorFlow.
 It is decision support with a human in the loop, not autonomous enforcement.
 
+**Live demo:** [trinetra.garvitdubey.me](https://trinetra.garvitdubey.me) (runs entirely in your browser; frames never leave the device) · **Project page:** [garvitdubey.me/projects/trinetra](https://garvitdubey.me/projects/trinetra/)
+
 ## Architecture
 ```
 Browser (web/, Cloudflare Workers Static Assets: trinetra.garvitdubey.me)
@@ -19,7 +21,7 @@ Local / self-hosted: trinetra/ core: detectors → Prediction → annotate / ale
 | `trinetra/zones.py`, `trinetra/rules/` | Guarded Object: zones and the event rules (interaction, removed, loitering, intrusion, changed) |
 | `api/main.py` | `GET /health`, `GET /modules`, `POST /detect/{weapon,fire-smoke,accident}?annotate=true` (responses carry `experimental`) |
 | `cli.py` | Local runner for camera, RTSP, video or image; `cli.py events` lists and exports the log |
-| `scripts/` | ONNX export, parity check, face model download, `evaluate.py` (writes `docs/metrics.md`), `publish_models.py` (HF Hub) |
+| `scripts/` | ONNX export, parity check, face model download, `evaluate.py` (writes `docs/metrics.md`), `publish_models.py` (HF Hub), `make_demo.py` (screen recording → animated WebP) |
 | `training/` | Kaggle notebooks for the YOLO11n weapon and fire/smoke detectors, weapon test split |
 
 ## Quick start
@@ -31,9 +33,17 @@ pytest -q
 python -m scripts.evaluate             # measured metrics → docs/metrics.md (local datasets)
 uvicorn api.main:app --reload          # http://127.0.0.1:8000/docs
 python cli.py --source 0 --module weapon --track --save-alerts
-python scripts/export_onnx.py coco     # YOLO11n COCO for Guarded Object
-python cli.py --source 0 --guard laptop --zone 0.4,0.5,0.7,0.9 --show --save-alerts
+python cli.py --source 0 --guard laptop --zone 0.4,0.5,0.7,0.9 --show --save-alerts   # Guarded Object
 python cli.py --source 0 --zones config/zones.yaml --show
+```
+`fetch_models` also downloads the COCO model for Guarded Object; `python -m scripts.export_onnx coco` rebuilds it from Ultralytics instead.
+
+Web app (`web/`, Preact + Vite + ONNX Runtime Web):
+```bash
+cd web && npm ci
+npm run models     # FP16 models from the pinned HF revision, SHA-256 checked
+npm run dev        # http://localhost:5173
+npm test && npm run build
 ```
 Docker (self-hosted API): `docker build -t trinetra . && docker run -p 7860:7860 trinetra` (models are downloaded from the Hugging Face Hub at build time)
 
@@ -85,7 +95,4 @@ Warm CPU latency per image (median, i7 laptop, idle): weapon 52 ms, fire/smoke 4
 - YuNet / SFace: [OpenCV Zoo](https://github.com/opencv/opencv_zoo) (Apache-2.0).
 
 ## Roadmap
-1. Static frontend with all detection in the browser, on Cloudflare (no server).
-2. More knife data; INT8 quantization.
-3. ~~Event engine: Telegram/ntfy alerts and an event log~~ (done in the CLI, with zone rules for intrusion, loitering and object removal).
-4. Temporal models (video accident and fight detection, fall detection with pose) and OpenVINO edge builds.
+Done: in-browser site on Cloudflare (no server), Guarded Object rules, retrained YOLO11n models with an evaluation harness, phone alerts and an event log. Next (see "Later" in [docs/ROADMAP.md](docs/ROADMAP.md)): retrain fire/smoke on more varied scenes, more knife data, temporal models (video accident, fight and fall detection), and an OpenVINO build.
