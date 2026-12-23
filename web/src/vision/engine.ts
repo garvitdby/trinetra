@@ -25,7 +25,11 @@ export class Engine {
       }
     };
     // A crashed worker (WASM failed to load, out of memory) would otherwise leave the loop waiting forever.
-    this.worker.onerror = (e) => this.failAll(new Error(`Detection worker crashed: ${e.message || "unknown error"}`));
+    // Without a message, the worker script itself did not load.
+    this.worker.onerror = (e) =>
+      this.failAll(
+        new Error(e.message ? `Detection worker crashed: ${e.message}` : "The detector could not start. Reload the page and try again."),
+      );
     this.worker.onmessageerror = () => this.failAll(new Error("Detection worker sent an unreadable message"));
   }
 
