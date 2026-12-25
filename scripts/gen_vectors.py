@@ -29,6 +29,7 @@ DESK = {"name": "desk", "box": [100, 100, 300, 300], "guard": ["laptop"]}
 LOBBY = {"name": "lobby", "box": [0, 0, 1000, 1000]}
 BAG = ["backpack", 0.8, [20, 20, 80, 80], 3]
 COVER = ["person", 0.9, [120, 120, 280, 400], 9]  # stands in front of the laptop, hiding it
+REMOTE = ["remote", 0.5, [155, 150, 255, 245], 4]  # the same laptop, mislabelled
 LAPTOP_A = ["laptop", 0.9, [110, 110, 190, 190], 1]
 LAPTOP_B = ["laptop", 0.9, [210, 210, 290, 290], 2]
 
@@ -88,6 +89,26 @@ def scenarios() -> list[dict]:
             "name": "brief_extra_detection_not_learned",  # a 1 s false second box is never expected
             "zones": [DESK],
             "frames": [seg(30, LAPTOP_A), seg(10, LAPTOP_A, LAPTOP_B), seg(40, LAPTOP_A)],
+        },
+        {
+            "name": "removed_after_flickering_detection",  # phone demo: 1.5 s, 2 s gap, 1.6 s, taken
+            "zones": [DESK],
+            "frames": [seg(15, LAPTOP), seg(20), seg(8, LAPTOP), seg(8, REMOTE), seg(50)],
+        },
+        {
+            "name": "long_gap_restarts_seen_count",
+            "zones": [DESK],
+            "frames": [seg(15, LAPTOP), seg(40), seg(15, LAPTOP), seg(50)],
+        },
+        {
+            "name": "relabelled_object_not_removed",  # still there, only the label changed
+            "zones": [DESK],
+            "frames": [seg(30, LAPTOP), seg(60, REMOTE), seg(20, LAPTOP)],
+        },
+        {
+            "name": "removed_leaves_other_object_elsewhere",
+            "zones": [DESK],
+            "frames": [seg(30, LAPTOP, BAG), seg(40, BAG)],
         },
         {
             "name": "cooldown_suppresses_duplicates",

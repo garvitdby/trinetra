@@ -109,6 +109,7 @@ export class GuardedObjectRules {
   private updateZone(st: ZoneState, persons: Detection[], detections: Detection[], ts: number): RuleEvent[] {
     const z = st.zone, cfg = this.cfg, events: RuleEvent[] = [];
     const objects = detections.filter((d) => z.guard.includes(d.label) && pointInPolygon(center(d.box), z.points));
+    objects.push(...this.relabelled(st, detections, objects));
     const inside = persons.filter((p) => this.inZone(z, p));
     const touching = this.touching(z, persons, objects);
     if (touching.length) (st.lastTouchers = ids(touching)), (st.lastTouchTs = ts);
@@ -130,6 +131,9 @@ export class GuardedObjectRules {
       if (stable && stable >= st.expected) {
         st.since.delete("missing");
         if (objects.length >= st.expected) st.lastBoxes = objects.map((o) => o.box);
+        const gap = st.since.get("gap"), since = st.since.get("seen");
+        st.since.delete("gap");
+        if (gap != null && since != null) st.since.set("seen", since + (ts - gap)); // a short detection gap pauses the count
         const seen = setDefault(st.since, "seen", ts);
         st.armed = st.armed || ts - seen >= cfg.seen_s;
         if (st.armed && stable > st.expected) {
@@ -137,8 +141,11 @@ export class GuardedObjectRules {
           if (ts - setDefault(st.since, "more", ts) >= cfg.seen_s) st.expected = stable;
         } else st.since.delete("more");
       } else {
-        st.since.delete("seen");
         st.since.delete("more");
+        if (!st.armed && ts - setDefault(st.since, "gap", ts) >= cfg.missing_s) {
+          st.since.delete("seen"); // gone too long: start over
+          st.lastBoxes = [];
+        }
         if (st.armed && this.hidden(st, persons, objects)) {
           st.since.delete("missing"); // behind a person: can't tell yet
         } else if (st.armed) {
@@ -148,6 +155,7 @@ export class GuardedObjectRules {
             if (fired.length) {
               st.armed = false;
               st.since.delete("missing");
+              st.since.delete("seen");
               st.lastBoxes = [];
             }
             events.push(...fired);
@@ -190,6 +198,18 @@ export class GuardedObjectRules {
     return best;
   }
 
+  /** Stand-ins for guarded objects the detector now calls something else (laptop -> book). */
+  private relabelled(st: ZoneState, detections: Detection[], objects: Detection[]): Detection[] {
+    const others = detections.filter((d) => d.label !== "person" && !st.zone.guard.includes(d.label));
+    const out: Detection[] = [];
+    for (const b of st.lastBoxes) {
+      if (objects.some((o) => sameSpot(b, o.box))) continue;
+      const d = others.find((o) => sameSpot(b, o.box) && !out.includes(o));
+      if (d) out.push(d);
+    }
+    return out;
+  }
+
   /** A person covers the last spot of an object that is not detected now. */
   private hidden(st: ZoneState, persons: Detection[], objects: Detection[]): boolean {
     const gone = st.lastBoxes.filter((b) => !objects.some((o) => boxIntersectionRatio(b, o.box) >= 0.5));
@@ -210,6 +230,8 @@ export class GuardedObjectRules {
     return [{ type, zone: st.zone.name, trackIds: [...trackIds], ts }];
   }
 }
+
+const sameSpot = (a: Box, b: Box) => boxIntersectionRatio(a, b) >= 0.5 && boxIntersectionRatio(b, a) >= 0.5;
 
 function setDefault<K>(m: Map<K, number>, k: K, v: number): number {
   if (!m.has(k)) m.set(k, v);

@@ -1617,6 +1617,295 @@
    "expected": []
   },
   {
+   "name": "removed_after_flickering_detection",
+   "fps": 10,
+   "config": {},
+   "zones": [
+    {
+     "name": "desk",
+     "box": [
+      100,
+      100,
+      300,
+      300
+     ],
+     "guard": [
+      "laptop"
+     ]
+    }
+   ],
+   "frames": [
+    {
+     "repeat": 15,
+     "dets": [
+      [
+       "laptop",
+       0.9,
+       [
+        150,
+        150,
+        250,
+        250
+       ],
+       1
+      ]
+     ]
+    },
+    {
+     "repeat": 20,
+     "dets": []
+    },
+    {
+     "repeat": 8,
+     "dets": [
+      [
+       "laptop",
+       0.9,
+       [
+        150,
+        150,
+        250,
+        250
+       ],
+       1
+      ]
+     ]
+    },
+    {
+     "repeat": 8,
+     "dets": [
+      [
+       "remote",
+       0.5,
+       [
+        155,
+        150,
+        255,
+        245
+       ],
+       4
+      ]
+     ]
+    },
+    {
+     "repeat": 50,
+     "dets": []
+    }
+   ],
+   "expected": [
+    {
+     "frame": 83,
+     "type": "removed",
+     "zone": "desk",
+     "track_ids": []
+    }
+   ]
+  },
+  {
+   "name": "long_gap_restarts_seen_count",
+   "fps": 10,
+   "config": {},
+   "zones": [
+    {
+     "name": "desk",
+     "box": [
+      100,
+      100,
+      300,
+      300
+     ],
+     "guard": [
+      "laptop"
+     ]
+    }
+   ],
+   "frames": [
+    {
+     "repeat": 15,
+     "dets": [
+      [
+       "laptop",
+       0.9,
+       [
+        150,
+        150,
+        250,
+        250
+       ],
+       1
+      ]
+     ]
+    },
+    {
+     "repeat": 40,
+     "dets": []
+    },
+    {
+     "repeat": 15,
+     "dets": [
+      [
+       "laptop",
+       0.9,
+       [
+        150,
+        150,
+        250,
+        250
+       ],
+       1
+      ]
+     ]
+    },
+    {
+     "repeat": 50,
+     "dets": []
+    }
+   ],
+   "expected": []
+  },
+  {
+   "name": "relabelled_object_not_removed",
+   "fps": 10,
+   "config": {},
+   "zones": [
+    {
+     "name": "desk",
+     "box": [
+      100,
+      100,
+      300,
+      300
+     ],
+     "guard": [
+      "laptop"
+     ]
+    }
+   ],
+   "frames": [
+    {
+     "repeat": 30,
+     "dets": [
+      [
+       "laptop",
+       0.9,
+       [
+        150,
+        150,
+        250,
+        250
+       ],
+       1
+      ]
+     ]
+    },
+    {
+     "repeat": 60,
+     "dets": [
+      [
+       "remote",
+       0.5,
+       [
+        155,
+        150,
+        255,
+        245
+       ],
+       4
+      ]
+     ]
+    },
+    {
+     "repeat": 20,
+     "dets": [
+      [
+       "laptop",
+       0.9,
+       [
+        150,
+        150,
+        250,
+        250
+       ],
+       1
+      ]
+     ]
+    }
+   ],
+   "expected": []
+  },
+  {
+   "name": "removed_leaves_other_object_elsewhere",
+   "fps": 10,
+   "config": {},
+   "zones": [
+    {
+     "name": "desk",
+     "box": [
+      100,
+      100,
+      300,
+      300
+     ],
+     "guard": [
+      "laptop"
+     ]
+    }
+   ],
+   "frames": [
+    {
+     "repeat": 30,
+     "dets": [
+      [
+       "laptop",
+       0.9,
+       [
+        150,
+        150,
+        250,
+        250
+       ],
+       1
+      ],
+      [
+       "backpack",
+       0.8,
+       [
+        20,
+        20,
+        80,
+        80
+       ],
+       3
+      ]
+     ]
+    },
+    {
+     "repeat": 40,
+     "dets": [
+      [
+       "backpack",
+       0.8,
+       [
+        20,
+        20,
+        80,
+        80
+       ],
+       3
+      ]
+     ]
+    }
+   ],
+   "expected": [
+    {
+     "frame": 62,
+     "type": "removed",
+     "zone": "desk",
+     "track_ids": []
+    }
+   ]
+  },
+  {
    "name": "cooldown_suppresses_duplicates",
    "fps": 10,
    "config": {

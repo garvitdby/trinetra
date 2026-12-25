@@ -2,8 +2,9 @@
 
 Events (each fires once per zone, then rearms after `cooldown_s`):
   interaction  a person touches the guarded object (or the zone) for >= interaction_s
-  removed      fewer guarded objects than the zone learned (after seeing them >= seen_s), for
-               >= missing_s while their last spot is not hidden behind a person
+  removed      fewer guarded objects than the zone learned (after seeing them >= seen_s in total,
+               with no gap >= missing_s), for >= missing_s while their last spot is not hidden
+               behind a person. Another object label on the same spot counts as still there.
   loitering    the same person track stays in the zone for >= loiter_s
   intrusion    a person enters a `restricted` zone
   changed      zone-change mode: the zone looks different after a person touched it
@@ -108,6 +109,7 @@ class GuardedObjectRules:
     def _update_zone(self, st, persons, detections, ts, frame) -> list[Event]:
         z, cfg, events = st.zone, self.cfg, []
         objects = [d for d in detections if d.label in z.guard and z.contains(center(d.box))]
+        objects += self._relabelled(st, detections, objects)
         inside = [p for p in persons if self._in_zone(z, p)]
         touching = self._touching(z, persons, objects)
         if touching:
@@ -140,6 +142,9 @@ class GuardedObjectRules:
                 st.since.pop("missing", None)
                 if len(objects) >= st.expected:
                     st.last_boxes = [o.box for o in objects]
+                gap = st.since.pop("gap", None)
+                if gap is not None and "seen" in st.since:
+                    st.since["seen"] += ts - gap  # a short detection gap pauses the count
                 seen = st.since.setdefault("seen", ts)
                 st.armed = st.armed or ts - seen >= cfg.seen_s
                 if st.armed and stable > st.expected:  # another object put down: learn it
@@ -148,8 +153,10 @@ class GuardedObjectRules:
                 else:
                     st.since.pop("more", None)
             else:
-                st.since.pop("seen", None)
                 st.since.pop("more", None)
+                if not st.armed and ts - st.since.setdefault("gap", ts) >= cfg.missing_s:
+                    st.since.pop("seen", None)  # gone too long: start over
+                    st.last_boxes = []
                 if st.armed and self._hidden(st, persons, objects):
                     st.since.pop("missing", None)  # behind a person: can't tell yet
                 elif st.armed:
@@ -159,6 +166,7 @@ class GuardedObjectRules:
                         if fired:
                             st.armed = False
                             st.since.pop("missing", None)
+                            st.since.pop("seen", None)
                             st.last_boxes = []
                         events += fired
 
@@ -195,6 +203,15 @@ class GuardedObjectRules:
         return max(
             (k for k in range(1, max(counts) + 1) if sum(c >= k for c in counts) >= n), default=0
         )
+
+    def _relabelled(self, st: _ZoneState, detections, objects) -> list[Detection]:
+        """Stand-ins for guarded objects the detector now calls something else (laptop -> book)."""
+        others = [d for d in detections if d.label != "person" and d.label not in st.zone.guard]
+        out = []
+        for b in st.last_boxes:
+            if not any(_same_spot(b, o.box) for o in objects):
+                out += [d for d in others if _same_spot(b, d.box) and d not in out][:1]
+        return out
 
     def _hidden(self, st: _ZoneState, persons, objects) -> bool:
         """A person covers the last spot of an object that is not detected now."""
@@ -244,6 +261,10 @@ class GuardedObjectRules:
         elif not near:
             cv2.accumulateWeighted(grey, st.ref, 0.02)  # follow slow lighting changes
         return events
+
+
+def _same_spot(a, b) -> bool:
+    return box_intersection_ratio(a, b) >= 0.5 and box_intersection_ratio(b, a) >= 0.5
 
 
 def _ids(dets: list[Detection]) -> list[int]:
