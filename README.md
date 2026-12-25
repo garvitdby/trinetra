@@ -5,6 +5,8 @@ It is decision support with a human in the loop, not autonomous enforcement.
 
 **Live demo:** [trinetra.garvitdubey.me](https://trinetra.garvitdubey.me) (runs entirely in your browser; frames never leave the device) · **Project page:** [garvitdubey.me/projects/trinetra](https://garvitdubey.me/projects/trinetra/)
 
+<img src="docs/demo.webp" width="320" alt="TriNetra demo on a phone: a zone is drawn around a laptop, a hand takes the laptop, and an interaction event is logged with a snapshot">
+
 ## Architecture
 ```
 Browser (web/, Cloudflare Workers Static Assets: trinetra.garvitdubey.me)
