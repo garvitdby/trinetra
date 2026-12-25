@@ -37,6 +37,7 @@ def render() -> str:
             "iou": c["iou"],
             "experimentalClasses": c.get("experimental_classes", []),
             "keep": c.get("keep"),
+            "vote": c.get("vote"),
         }
     rules = RuleConfig.from_dict(cfg["guarded_object"]).__dict__
     rules = {k: v for k, v in rules.items() if not k.startswith("change_")}

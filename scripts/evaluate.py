@@ -5,8 +5,8 @@
   python -m scripts.evaluate --dfire PATH                       # + box-level D-Fire test
 
 Box metrics: P and R at the deployed confidence, IoU >= 0.5; AP50 is COCO-style (101-point)
-from detections down to conf 0.001. Clip metrics: alert events (10 s cooldown, like AlertSink)
-per minute on clips with no weapon or fire. Data paths are local; nothing is downloaded.
+from detections down to conf 0.001. Clip metrics: alert events per minute (10 s cooldown, like
+the CLI's `alerts.cooldown_seconds`) on clips with no weapon or fire. Data paths are local; nothing is downloaded.
 """
 
 import argparse
@@ -21,6 +21,7 @@ import numpy as np
 from trinetra.config import ROOT, load_config, models_dir
 from trinetra.detectors import get_detector
 from trinetra.detectors.yolo_detectors import WeaponDetector
+from trinetra.rules.guarded_object import Vote
 
 FIRE_DATA = ROOT / "modules/fire_smoke_detection/fire_smoke_dataset"
 NEG_CLIPS = {  # clip -> modules it is a negative for (checked by eye: no weapon, no fire)
@@ -171,6 +172,7 @@ def clip_eval(det, path: Path, fps: float, cooldown: float, limit_s: float | Non
     step = max(1, round(src_fps / fps))
     frame_no = sampled = alerts = events = 0
     last = -1e9
+    vote = Vote(*det.cfg["vote"]) if det.cfg.get("vote") else None  # same debounce as the CLI
     while True:
         ok, frame = cap.read()
         if not ok:
@@ -180,7 +182,10 @@ def clip_eval(det, path: Path, fps: float, cooldown: float, limit_s: float | Non
             break
         if frame_no % step == 0:
             sampled += 1
-            if det.predict(frame).alert:
+            alert = det.predict(frame).alert
+            if vote:
+                alert = vote.update(alert) and alert
+            if alert:
                 alerts += 1
                 if ts - last >= cooldown:
                     events, last = events + 1, ts
@@ -258,7 +263,9 @@ def main():
         md += [
             "## Weapon (box level)",
             "",
-            f"Model `{cfg['weapon']['model']}`, conf {cfg['weapon']['confidence']}. "
+            f"Model `{cfg['weapon']['model']}`, conf {cfg['weapon']['confidence']} "
+            "(picked on the validation split and weapon-free images by `scripts/tune_weapon.py`, "
+            "never on this test split or the clips below). "
             f"Held-out test split from the training notebook ({len(items)} images, "
             "`training/splits/weapon_test.txt`, grouped by source image). "
             "Knife is experimental: it is reported but never raises an alert.",
@@ -378,8 +385,14 @@ def main():
             "## False alerts on clips with no weapon or fire",
             "",
             f"Frames sampled at {args.clip_fps:g} fps; an alert event is an alert frame at "
-            f"least {cooldown} s after the previous event (the CLI's `AlertSink` cooldown). "
-            "`nofire1` is a home CCTV at night, `nofire2` a kitchen with a lit gas stove, "
+            f"least {cooldown} s after the previous event (the CLI's alert cooldown, `alerts.cooldown_seconds`). "
+            + (
+                f"Weapon frames alert only when {wv[0]} of the last {wv[1]} analysed frames hit "
+                "(`weapon.vote`, as in the CLI and Live tab). "
+                if (wv := cfg["weapon"].get("vote"))
+                else ""
+            )
+            + "`nofire1` is a home CCTV at night, `nofire2` a kitchen with a lit gas stove, "
             "`test_vid` traffic with crash dust.",
             "",
             "| Module | Clip | Minutes | Frames alerting | Alert events | False alerts / min |",

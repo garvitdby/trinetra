@@ -10,12 +10,16 @@ export const CONFIG = {
         "knife"
       ],
       "inputSize": 640,
-      "confidence": 0.4,
+      "confidence": 0.45,
       "iou": 0.45,
       "experimentalClasses": [
         "knife"
       ],
-      "keep": null
+      "keep": null,
+      "vote": [
+        2,
+        3
+      ]
     },
     "fire_smoke": {
       "file": "fire_smoke_yolo11n_fp16.onnx",
@@ -28,7 +32,8 @@ export const CONFIG = {
       "confidence": 0.4,
       "iou": 0.45,
       "experimentalClasses": [],
-      "keep": null
+      "keep": null,
+      "vote": null
     },
     "coco": {
       "file": "yolo11n_coco_fp16.onnx",
@@ -134,7 +139,8 @@ export const CONFIG = {
         "keyboard",
         "mouse",
         "scissors"
-      ]
+      ],
+      "vote": null
     }
   },
   "rules": {
@@ -148,7 +154,8 @@ export const CONFIG = {
     "person_overlap": 0.3,
     "touch_overlap": 0.1,
     "track_grace_s": 2.0,
-    "touch_memory_s": 10.0
+    "touch_memory_s": 10.0,
+    "occlude_overlap": 0.5
   },
   "alertCooldownS": 10
 } as const;

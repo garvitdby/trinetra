@@ -429,11 +429,15 @@ W_SPLIT = """
 # Why: the export has no test split, train holds only 13 knife boxes (valid has 224),
 # and Roboflow's augmented copies (name.rf.<hash>.jpg) of one photo must stay in one split.
 # Only a data.yaml next to train/images counts: an attached earlier run has its own splits/data.yaml.
-yamls = sorted(y for y in INPUT.rglob("data.yaml") if (y.parent / "train" / "images").is_dir())
-assert yamls, f"No data.yaml with train/images under {INPUT}: add the weapon dataset as an input"
+# The dataset is picked by its class names, so a stray extra input can't be chosen by mistake.
+CLASSES = ["gun", "heavy-weapon", "knife"]
+yamls = sorted(
+    y
+    for y in INPUT.rglob("data.yaml")
+    if (y.parent / "train" / "images").is_dir() and list(yaml.safe_load(y.read_text())["names"]) == CLASSES
+)
+assert yamls, f"No data.yaml with names {CLASSES} next to train/images under {INPUT}: add the weapon dataset as an input"
 SRC = yamls[0].parent
-CLASSES = list(yaml.safe_load(yamls[0].read_text())["names"])
-assert CLASSES == ["gun", "heavy-weapon", "knife"], CLASSES
 DATASET_NOTE = "Roboflow Universe weapon-detection-m7qso v16 (CC BY 4.0), pooled and re-split 80/10/10"
 CAVEATS = [
     "Splits group Roboflow augmentations by source filename; near-identical video frames saved "
@@ -493,22 +497,26 @@ F_SPLIT = """
 # D-Fire ships train/ and test/ (images + YOLO labels; many images have empty labels on purpose).
 # The official test split stays the test set; 10% of train is carved off for validation.
 # Mirrors with their own data.yaml or a valid/ folder are handled too.
+def classes_of(root: Path) -> list[str]:
+    yamls = sorted(root.glob("*.yaml"))
+    if not yamls:
+        return ["smoke", "fire"]  # official D-Fire ids: 0 = smoke, 1 = fire
+    names = yaml.safe_load(yamls[0].read_text()).get("names") or []
+    return [str(n).lower() for n in (names.values() if isinstance(names, dict) else names)]
+
+
+# The dataset is picked by its class names, so a stray extra input can't be chosen by mistake.
 cands = sorted(
     {p.parent for p in INPUT.rglob("train") if (p / "images").is_dir() and (p / "labels").is_dir()}
     | {p.parent.parent for p in INPUT.rglob("images/train") if (p.parent.parent / "labels" / "train").is_dir()}
 )
+cands = [c for c in cands if sorted(classes_of(c)) == ["fire", "smoke"]]
 if not cands:
     for d in sorted(x for x in INPUT.rglob("*") if x.is_dir() and len(x.relative_to(INPUT).parts) <= 4):
         print(d)
-assert cands, f"No train/images + train/labels (or images/train + labels/train) under {INPUT}: folders listed above"
+assert cands, f"No fire/smoke dataset (train/images + train/labels) under {INPUT}: folders listed above"
 SRC = cands[0]
-yamls = sorted(SRC.glob("*.yaml"))
-if yamls:
-    names = yaml.safe_load(yamls[0].read_text())["names"]
-    CLASSES = [str(n).lower() for n in (names.values() if isinstance(names, dict) else names)]
-else:
-    CLASSES = ["smoke", "fire"]  # official D-Fire ids: 0 = smoke, 1 = fire
-assert sorted(CLASSES) == ["fire", "smoke"], CLASSES
+CLASSES = classes_of(SRC)
 val_dir = next((SRC / d for d in ("valid", "val") if images_in(SRC / d)), None)
 test_imgs = images_in(SRC / "test")
 assert test_imgs, "expected images in test/images"

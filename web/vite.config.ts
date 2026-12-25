@@ -9,7 +9,11 @@ const isolation = {
   "Cross-Origin-Embedder-Policy": "require-corp",
 };
 
-/** Emit sw.js that precaches the build and the models, so the demo works offline after load. */
+/**
+ * Emit sw.js that precaches the build and the models, so the demo works offline after load.
+ * No skipWaiting(): a new version waits until every tab is closed. Taking over earlier deletes the
+ * old cache under an open tab, whose hashed worker file no longer exists on the server.
+ */
 function serviceWorker(): Plugin {
   return {
     name: "trinetra-sw",
@@ -25,7 +29,7 @@ function serviceWorker(): Plugin {
         source: `const CACHE = ${JSON.stringify(`trinetra-${version}`)};
 const URLS = ${JSON.stringify(urls)};
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(URLS)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(URLS)));
 });
 self.addEventListener("activate", (e) => {
   e.waitUntil(

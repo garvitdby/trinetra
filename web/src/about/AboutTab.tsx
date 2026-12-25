@@ -56,18 +56,18 @@ export function AboutTab() {
         </li>
         <li>No WebGPU: its runtime file is larger than the 25 MiB the static host allows per file.</li>
         <li>
-          Tracking uses a simple IoU matcher, not ByteTrack as the Python CLI does, so track ids can swap when two
-          people cross.
+          Tracking is simpler than the Python CLI's ByteTrack: it predicts each box from its recent motion and
+          matches all boxes at once by overlap. Ids can still swap when two people cross slowly or stop while overlapping.
         </li>
         <li>Zone-change mode (for objects too small to detect) is only in the Python CLI.</li>
       </ul>
 
       <h3>Known limitations</h3>
       <ul>
-        <li>Weapon: 2.4 false alerts per minute in a kitchen clip (dark appliances, steel bottles and pots read as guns).</li>
+        <li>Weapon: 0.55 false alerts per minute in a kitchen clip (dark appliances, steel bottles and pots can read as guns). A weapon must show in 2 of the last 3 frames before it alerts.</li>
         <li>Knife recall is 0.069 on 29 test boxes, so knives are shown but never raise an alert.</li>
         <li>Fire/smoke: recall 0.437 on images from outside its training source; thin smoke is often missed.</li>
-        <li>Guarded Object: an object hidden behind a person for 3 s or more is reported as removed; with two objects of the same class in one zone, removing one goes unnoticed.</li>
+        <li>Guarded Object: while a person stands in front of the object, a removal is held back until the spot is visible again, then reported 3 s later. An object the detector stops seeing without anyone in front still counts as removed.</li>
         <li>The experimental accident classifier is not in this demo; it is only in the Python CLI and API.</li>
       </ul>
 

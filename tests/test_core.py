@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from tests.conftest import needs_models
-from trinetra.alerts import AlertSink
+from trinetra.alerts import AlertSink, Dispatcher
 from trinetra.annotate import draw
 from trinetra.config import ROOT, load_config, models_dir
 from trinetra.detectors import available, get_detector
@@ -38,12 +38,12 @@ def test_nms_suppresses_overlap():
 
 
 def test_alert_cooldown(tmp_path):
-    sink = AlertSink(tmp_path, cooldown_s=10)
+    d = Dispatcher(AlertSink(tmp_path), cooldown_s=10)
     pred = Prediction(module="weapon", alert=True, detections=[Detection("gun", 0.9, (1, 1, 5, 5))])
     img = np.zeros((10, 10, 3), np.uint8)
-    assert sink.maybe_save(pred, img, now=100) is not None
-    assert sink.maybe_save(pred, img, now=105) is None
-    assert sink.maybe_save(pred, img, now=111) is not None
+    assert d.detector(pred, img, now=100)
+    assert not d.detector(pred, img, now=105)
+    assert d.detector(pred, img, now=111)
     assert len(list(tmp_path.glob("*.json"))) == 2
 
 

@@ -6,7 +6,8 @@
   "workers_dev": false,
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application"
+    // Tabs are #hash URLs, so no SPA fallback: a missing asset must be a 404, not index.html.
+    "not_found_handling": "none"
   },
   "routes": [{ "pattern": "trinetra.garvitdubey.me", "custom_domain": true }]
 }

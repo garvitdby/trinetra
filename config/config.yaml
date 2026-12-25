@@ -9,8 +9,9 @@ weapon:
   classes: [gun, heavy-weapon, knife]
   experimental_classes: [knife]  # test mAP50 0.12 on 29 boxes: reported, never alerts
   input_size: 640
-  confidence: 0.4
+  confidence: 0.45  # max image-level F1 on the val split + weapon-free negatives: python -m scripts.tune_weapon
   iou: 0.45
+  vote: [2, 3]  # video only: alert when >= 2 of the last 3 analysed frames have a weapon
 
 fire_smoke:
   model: fire_smoke_yolo11n_fp16.onnx
@@ -46,6 +47,7 @@ guarded_object:  # see trinetra/rules/guarded_object.py; zones go in config/zone
   touch_overlap: 0.1
   track_grace_s: 2.0
   touch_memory_s: 10.0
+  occlude_overlap: 0.5
   change_pixel: 25
   change_ratio: 0.15
 
@@ -58,6 +60,15 @@ faces:  # local-only module, never exposed by the public API unless ENABLE_FACES
 alerts:
   output_dir: alerts
   cooldown_seconds: 10
+
+events:  # local SQLite log, written with cli.py --save-alerts; list with `python cli.py events`
+  db: alerts/events.db
+
+notify:  # cli.py --notify; channels and credentials come only from env vars / .env
+  timeout_s: 10
+  cooldown_s: 60  # at most one push per detector module per minute (Guarded Object: own cooldown)
+  max_px: 1280  # snapshot long side for sending
+  queue: 20  # pending sends kept; the oldest is dropped when full
 
 api:
   max_upload_mb: 5
