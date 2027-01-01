@@ -32,7 +32,10 @@ export function App() {
     <>
       <header class="top">
         <div class="brand">
-          <span class="logo" aria-hidden="true">◉</span>
+          <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
+            <path class="eye" d="M16 3Q28 16 16 29Q4 16 16 3ZM13.25 16a2.75 2.75 0 1 0 5.5 0a2.75 2.75 0 1 0-5.5 0Z" />
+            <path class="arcs" d="M6.5 9Q.5 16 6.5 23M25.5 9Q31.5 16 25.5 23" />
+          </svg>
           <div>
             <h1>TriNetra</h1>
             <p>In-browser CCTV analytics · decision support only</p>

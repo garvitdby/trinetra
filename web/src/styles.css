@@ -38,7 +38,9 @@ input[type="checkbox"] { width: auto; accent-color: var(--accent); }
 .brand { display: flex; gap: 0.6rem; align-items: center; }
 .brand h1 { font-size: 1.15rem; margin: 0; letter-spacing: 0.02em; }
 .brand p { margin: 0; color: var(--muted); font-size: 0.8rem; }
-.logo { font-size: 1.6rem; color: var(--accent); }
+.logo { width: 2.25rem; height: 2.25rem; flex: none; }
+.logo .eye { fill: var(--accent); fill-rule: evenodd; }
+.logo .arcs { fill: none; stroke: var(--text); stroke-width: 2.5; stroke-linecap: round; }
 nav { display: flex; gap: 0.25rem; }
 nav a {
   color: var(--muted); text-decoration: none; padding: 0.4rem 0.8rem; border-radius: var(--radius);
