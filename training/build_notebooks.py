@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 
 OUT_DIR = Path(__file__).resolve().parent
+HOLDOUT = " ".join((OUT_DIR / "splits/fire_holdout.txt").read_text().split())
 
 
 def md(s):
@@ -87,6 +88,7 @@ from pathlib import Path
 
 import yaml
 
+T0 = time.time()  # the time limit counts from here, so downloads and preparation are included
 SMOKE = os.environ.get("TRINETRA_SMOKE") == "1"  # tiny CPU run to check the pipeline
 INPUT = Path(os.environ.get("TRINETRA_DATA", "/kaggle/input"))
 WORK = Path(os.environ.get("TRINETRA_WORK", "/kaggle/working"))
@@ -101,6 +103,7 @@ DEVICE = "cpu" if SMOKE else 0
 TIME_LIMIT_H = 11.0  # Kaggle kills sessions at 12 h; evaluation and export need about 15 min
 EXPORT_SIZE = 640
 IMG_EXT = {{".jpg", ".jpeg", ".png", ".bmp", ".webp"}}
+START = "yolo11n.pt"  # COCO-pretrained start weights
 WORK.mkdir(parents=True, exist_ok=True)
 
 
@@ -205,7 +208,7 @@ def stop_before_limit(trainer):
     `time=` argument stretches the epoch count to fill the budget instead).\"\"\"
     elapsed = time.time() - t0
     per_epoch = elapsed / max(1, trainer.epoch + 1 - trainer.start_epoch)
-    if not trainer.stop and elapsed + per_epoch > TIME_LIMIT_H * 3600:
+    if not trainer.stop and time.time() - T0 + per_epoch > TIME_LIMIT_H * 3600:
         trainer.stop = time_stop["stopped_early"] = True
         print(f"Time limit: stopping after epoch {trainer.epoch + 1} ({elapsed / 3600:.1f} h)")
 
@@ -222,7 +225,7 @@ elif RESUME:  # continue a killed Kaggle run from its saved last.pt
     trainer_model.add_callback("on_fit_epoch_end", stop_before_limit)
     trainer_model.train(resume=True)
 else:
-    trainer_model = YOLO("yolo11n.pt")
+    trainer_model = YOLO(START)
     trainer_model.add_callback("on_fit_epoch_end", stop_before_limit)
     trainer_model.train(
         data=str(DATA),
@@ -293,6 +296,7 @@ synthetic_hits = {
     for k, v in synthetic.items()
 }
 extra_metrics = {
+    "extra_data": extra_info,
     "background_test_images": len(background),
     "background_flagged_at_conf_0.4": flagged,
     "background_false_alarm_rate": round(flagged / max(1, len(background)), 4),
@@ -400,7 +404,7 @@ if (WORK / "label_check.jpg").exists():
 epochs_run = max(0, len((run_dir / "results.csv").read_text().strip().splitlines()) - 1)
 metrics = {
     "model": NAME,
-    "base": "yolo11n.pt (COCO-pretrained)",
+    "base": "yolo11n.pt (COCO-pretrained)" if START == "yolo11n.pt" else str(START),
     "dataset": DATASET_NOTE,
     "classes": CLASSES,
     "train_imgsz": IMGSZ,
@@ -536,30 +540,217 @@ CAVEATS = [
     "only affects model selection. Test scores use the dataset's own test split.",
 ]
 print("source folder:", SRC, "classes:", CLASSES)
+
+# Start from the current fire/smoke model when an earlier run's output is attached as an input.
+earlier = sorted(p for p in INPUT.rglob("best.pt") if "fire_smoke" in str(p))
+if earlier:
+    START = earlier[0]
+print("start weights:", START)
+"""
+
+F_EXTRA = """
+# More varied scenes, downloaded from Zenodo (about 10.7 GB, checksums verified):
+# - UniFSD (zenodo.org/records/24182273): FASDD_CV, CQU and Roboflow NEWFire2 images. Its D-Fire copies are dropped.
+# - Indoor Fire Smoke (zenodo.org/records/15826133): homes, offices, warehouses.
+# Both label 0 = fire, 1 = smoke; labels are rewritten to the D-Fire order in CLASSES.
+import re
+import urllib.request
+import zipfile
+from concurrent.futures import ThreadPoolExecutor
+
+import cv2
+import numpy as np
+
+EXTRA = Path(os.environ.get("TRINETRA_EXTRA", "/kaggle/temp/extra"))  # outside /kaggle/working: not saved
+ZIPS = [  # (record, file, md5)
+    ("15826133", "Indoor Fire Smoke.zip", "086fbc3b874139276097f4057bc45a3c"),
+    ("24182273", "public-optical-v1-part0001-metadata20261109.zip", "ab2f9d05922bf1dadfd2e7ad4ca4bd3d"),
+    ("24182273", "public-optical-v1-part0002.zip", "b99fa09912a19a1423c1c4c9558fdf36"),
+    ("24182273", "public-optical-v1-part0003.zip", "df0fe41ed3c39dd91497afb9076d7c1f"),
+    ("24182273", "public-optical-v1-part0004.zip", "a299e7a33b8d616f0204f11e95e71385"),
+    ("24182273", "public-optical-v1-part0005.zip", "b382b14d64f97c3493232888b75268aa"),
+    ("24182273", "public-optical-v1-part0006.zip", "6e562425f85e303a0f01f9edede6ae2d"),
+    ("24182273", "public-optical-v1-part0007.zip", "8bd48f1aca8c452b5c6c3eef1d11b8ea"),
+    ("24182273", "public-optical-v1-part0008.zip", "fe117431b7a98da9dab6cef151863e40"),
+]
+FASDD_NEG_KEEP = 34  # % of FASDD's empty images kept: many are product photos, unlike CCTV
+MAX_BITS = 6  # a dHash this close to a test image counts as the same picture
+REMAP = {0: CLASSES.index("fire"), 1: CLASSES.index("smoke")}
+# dHashes of TriNetra's own evaluation and tuning images and clips (scripts/fire_holdout.py)
+HOLDOUT = [int(h, 16) for h in "__HOLDOUT__".split()]
+
+
+def fetch(item):
+    record, name, md5 = item
+    out = EXTRA / name
+    url = f"https://zenodo.org/api/records/{record}/files/{name.replace(' ', '%20')}/content"
+    for attempt in range(4):
+        try:
+            digest = hashlib.md5()
+            with urllib.request.urlopen(url, timeout=60) as r, open(out, "wb") as f:
+                while chunk := r.read(1 << 20):
+                    f.write(chunk)
+                    digest.update(chunk)
+            if digest.hexdigest() == md5:
+                return out
+            print(name, "checksum mismatch, retrying")
+        except OSError as e:
+            print(name, "download failed, retrying:", e)
+        time.sleep(20 * (attempt + 1))
+    raise RuntimeError(f"could not download {name} from Zenodo")
+
+
+def dhash(bgr) -> int:
+    g = cv2.resize(cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY), (9, 8), interpolation=cv2.INTER_AREA)
+    return int.from_bytes(np.packbits(g[:, 1:] > g[:, :-1]).tobytes(), "big")
+
+
+def stem_of(name: str) -> str:
+    return re.sub(r"(_(jpe?g|png))+$", "", Path(name).stem.split(".rf.")[0])
+
+
+def remap(text: str) -> str:
+    rows = [line.split() for line in text.splitlines() if line.strip()]
+    return "".join(" ".join([str(REMAP[int(r[0])]), *r[1:5]]) + "\\n" for r in rows)
+
+
+def unpack(zip_path: Path, labels: dict) -> list:
+    \"\"\"Shrink to 640 px, rewrite labels, return (image path, dHash, dHash of the mirror image).\"\"\"
+    done = []
+    with zipfile.ZipFile(zip_path) as z:
+        for n in z.namelist():
+            base = Path(n).name
+            if Path(n).suffix.lower() not in IMG_EXT or n.startswith("__MACOSX") or base.startswith("D-Fire__"):
+                continue
+            text = labels.get(Path(n).stem)
+            if text is None:  # no label file: unknown, not background
+                continue
+            if not text.strip() and base.startswith("FASDD") and bucket("neg" + base) >= FASDD_NEG_KEEP:
+                continue
+            img = cv2.imdecode(np.frombuffer(z.read(n), np.uint8), cv2.IMREAD_COLOR)
+            if img is None:
+                continue
+            scale = 640 / max(img.shape[:2])
+            if scale < 1:
+                img = cv2.resize(img, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+            out = EXTRA / "images" / f"{Path(n).stem}.jpg"
+            cv2.imwrite(str(out), img, [cv2.IMWRITE_JPEG_QUALITY, 92])
+            label_of(out).write_text(remap(text))
+            done.append((out, dhash(img), dhash(img[:, ::-1])))
+    return done
+
+
+for d in ("images", "labels"):
+    (EXTRA / d).mkdir(parents=True, exist_ok=True)
+if SMOKE:
+    zips = sorted(EXTRA.glob("*.zip"))
+elif FINISHED_RUN:  # evaluation and export only need the D-Fire test split
+    zips = []
+else:
+    with ThreadPoolExecutor(3) as pool:
+        zips = list(pool.map(fetch, ZIPS))
+print(f"{len(zips)} zips ready after {(time.time() - T0) / 60:.0f} min")
+
+labels = {}  # an image and its label can sit in different zips
+for zp in zips:
+    with zipfile.ZipFile(zp) as z:
+        for n in z.namelist():
+            if "/labels/" in n and n.endswith(".txt") and not n.startswith("__MACOSX"):
+                labels[Path(n).stem] = z.read(n).decode()
+with ThreadPoolExecutor(4) as pool:  # cv2 releases the GIL
+    extra = [row for rows in pool.map(lambda zp: unpack(zp, labels), zips) for row in rows]
+if not SMOKE:
+    for zp in zips:
+        zp.unlink()
+
+# Drop anything that nearly matches a test image, D-Fire's test split included.
+with ThreadPoolExecutor(4) as pool:
+    test_hashes = [h for h in pool.map(lambda p: dhash(cv2.imread(str(p))), splits["test"])]
+held = np.array(sorted(set(HOLDOUT) | set(test_hashes)), np.uint64)
+POP = np.array([bin(i).count("1") for i in range(256)], np.uint8)
+
+
+def near(hashes) -> np.ndarray:
+    out = np.zeros(len(hashes), bool)
+    a = np.array(hashes, np.uint64)
+    for i in range(0, len(a), 1024):
+        x = (a[i : i + 1024, None] ^ held[None]).view(np.uint8).reshape(-1, len(held), 8)
+        out[i : i + 1024] = POP[x].sum(2).min(1) <= MAX_BITS
+    return out
+
+
+def sequence(p: Path):
+    \"\"\"(video or series name, frame number, is a video)\"\"\"
+    m = re.match(r"(.*?)(\\d+)$", re.sub(r"[-_]+$", "", stem_of(p.name)))
+    key, num = (m[1], int(m[2])) if m else (stem_of(p.name), 0)
+    key = re.sub(r"__(train|val|test|all)__", "__", key)
+    return key, num, bool(re.search(r"mp4|video|frames_|frame\\d*$", key, re.I))
+
+
+hit = near([h for _, h, _ in extra]) | near([m for _, _, m in extra])
+hits = {}
+for (p, _, _), h in zip(extra, hit):
+    if h:
+        key, num, _ = sequence(p)
+        hits.setdefault(key, set()).add(num)
+
+
+def leaks(p: Path) -> bool:  # the whole video, or a neighbour within 30 in a numbered series
+    key, num, video = sequence(p)
+    return key in hits and (video or any(abs(num - n) <= 30 for n in hits[key]))
+
+
+kept = [p for (p, _, _), h in zip(extra, hit) if not h and not leaks(p)]
+extra_val = [p for p in kept if bucket(sequence(p)[0] + str(sequence(p)[1] // 100)) < 5]
+in_val = set(extra_val)
+splits["train"] = splits["train"] + [p for p in kept if p not in in_val]
+splits["val"] = splits["val"] + extra_val
+extra_info = {
+    "extra_images": len(extra),
+    "near_test_images": int(hit.sum()),
+    "dropped_with_their_video_or_series": len(extra) - len(kept) - int(hit.sum()),
+    "extra_kept": len(kept),
+    "extra_in_val": len(extra_val),
+    "extra_by_source": dict(Counter(p.name.split("__")[0] if "__" in p.name else "Indoor" for p in kept)),
+}
+print(json.dumps(extra_info, indent=2))
+assert kept or FINISHED_RUN, "no extra images left"
+DATASET_NOTE += (
+    "; plus UniFSD (zenodo 24182273: FASDD_CV CC BY-SA 4.0, CQU CC BY 4.0, Roboflow NEWFire2 CC BY 4.0) "
+    "and Indoor Fire Smoke (zenodo 15826133, CC BY 4.0)"
+)
+CAVEATS.append(
+    f"Extra images within {MAX_BITS} dHash bits of a D-Fire test or TriNetra evaluation image were dropped, "
+    "with their video; heavily cropped or rotated copies can still slip through."
+)
+print(f"preparation done after {(time.time() - T0) / 60:.0f} min")
 """
 
 fire = notebook(
     [
         md(
             """
-# TriNetra: fire and smoke detector (YOLO11n on D-Fire)
-Replaces the whole-frame VGG16 classifier (`fire_smoke_vgg16.onnx`), which labels black frames "Fire" and some CCTV scenes "Smoke", with a box detector.
+# TriNetra: fire and smoke detector (YOLO11n, second training)
+The first model learned only from D-Fire and misses more than half of the fire and smoke images from other sources (recall 0.437, `docs/metrics.md`). This run continues from it with more varied scenes: indoor, CCTV and night.
 D-Fire has over 21,000 images, and thousands of them contain no fire or smoke. Those background images teach the model what not to flag.
 The output layout is `(1, 6, 8400)`, which `trinetra/yolo.py` already decodes. The class order comes from the dataset; check `metrics.json` → `classes`.
 
-**Dataset licence:** D-Fire is CC0 1.0 (official LICENSE, github.com/gaiasd/DFireDataset); its `PublicDataset*` images keep their original providers' terms. Cite Venâncio et al. 2022.
+**Extra data** (the notebook downloads it, nothing to upload): [UniFSD](https://zenodo.org/records/24182273) and [Indoor Fire Smoke](https://zenodo.org/records/15826133). Images that nearly match a test image are dropped.
+
+**Dataset licences:** UniFSD's FASDD_CV part is CC BY-SA 4.0 (Wang et al., doi.org/10.57760/sciencedb.j00104.00103), its CQU part CC BY 4.0 (Partheepan, doi.org/10.25946/28747046.v1) and its NEWFire2 part CC BY 4.0 (Roboflow Universe). Indoor Fire Smoke is CC BY 4.0 (Putra). D-Fire is CC0 1.0 (official LICENSE, github.com/gaiasd/DFireDataset); its `PublicDataset*` images keep their original providers' terms. Cite Venâncio et al. 2022.
 """
         ),
         md(
             SETUP_MD.format(
-                upload="D-Fire from the official repo's download link, as the zip (it unpacks to `train/` and `test/`, each with `images/` and `labels/`)",
-                hours="6–8",
-                name="fire_smoke_yolo11n",
+                upload="D-Fire from the official repo's download link, as the zip (it unpacks to `train/` and `test/`, each with `images/` and `labels/`), or use the public Kaggle copy `sayedgamal99/smoke-fire-detection-yolo`. Also add the output of the first fire/smoke notebook: training continues from its `best.pt` (without it, from COCO weights)",
+                hours="9–11",
+                name="fire_smoke_yolo11n_v2",
             )
         ),
         code(INSTALL),
-        code(CONFIG.format(name="fire_smoke_yolo11n", epochs=100)),
+        code(CONFIG.format(name="fire_smoke_yolo11n_v2", epochs=35)),
         code(F_SPLIT),
+        code(F_EXTRA.replace("__HOLDOUT__", HOLDOUT)),
         code(WRITE_SPLITS),
         code(LABEL_CHECK),
         code(
